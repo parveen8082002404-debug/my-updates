@@ -12,7 +12,7 @@ async function update(app,install){
  const m=JSON.parse(raw),cur=read('version.txt')||'1.0';
  if(m.app!==app)throw Error('This update is for a different program');
  if(!newer(m.version,cur))return{current:cur};
- if(!install)return{current:cur,latest:m.version};
+ if(!install)return{current:cur,latest:m.version,notes:m.notes||''};
  const got=[];
  for(const[n,h]of Object.entries(m.files)){
   if(!OK.test(n))throw Error('File not allowed: '+n);

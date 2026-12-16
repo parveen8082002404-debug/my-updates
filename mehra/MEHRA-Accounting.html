@@ -5214,11 +5214,32 @@ function ekHeld(v){if(!v||!v.void)return '';const c=(DB.cheques||[]).find(q=>q.v
 })();
 </script>
 <script>
-async function appUpdate(){const ask=b=>fetch('/api/sys/update',{method:'POST',headers:{'x-token':TOK},body:JSON.stringify(b)}).then(r=>r.json());
- try{let r=await ask({});if(r.err)return alert(r.err);if(!r.latest)return alert('You already have the latest version ('+r.current+').');
- if(!window.confirm('Version '+r.latest+' is available. Update now?'))return;
- r=await ask({install:true});if(r.err)return alert(r.err);alert('Updated to '+r.current+'. The program will restart.');setTimeout(()=>location.reload(),4000)}
- catch(e){alert('Update failed. Check the internet connection.')}}
+(function(){
+ const ask=async b=>(await fetch('/api/sys/update',{method:'POST',headers:{'x-token':TOK},body:JSON.stringify(b)})).json();
+ let later='',last=0;
+ const close=()=>{const c=document.getElementById('updBox');if(c)c.remove()};
+ function box(title,text,buttons){close();
+  const c=document.createElement('div');c.id='updBox';c.setAttribute('role','dialog');
+  c.style.cssText='position:fixed;right:20px;bottom:20px;z-index:99999;width:340px;max-width:calc(100vw - 40px);box-sizing:border-box;background:#fff;color:#1c1c1c;border:2px solid #c9a24a;border-radius:14px;padding:18px;box-shadow:0 10px 35px rgba(0,0,0,.3);font:14px/1.5 system-ui,sans-serif';
+  const h=document.createElement('b');h.style.fontSize='17px';h.textContent=title;
+  const p=document.createElement('p');p.style.cssText='white-space:pre-line;margin:8px 0 14px';p.textContent=text;c.append(h,p);
+  buttons.forEach(([label,main,fn])=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;
+   b.style.cssText='margin-right:8px;padding:8px 16px;border-radius:8px;border:1px solid #c9a24a;cursor:pointer;color:#1c1c1c;background:'+(main?'#e2c46b':'#fff');c.append(b)});
+  document.body.append(c)}
+ const ok=['OK',true,close];
+ async function install(){box('⏳ Updating…','Please do not close the program.',[]);
+  try{const r=await ask({install:true});if(r.err)return box('Update not completed',r.err,[ok]);
+   box('✅ Update complete','You now have version '+r.current+'.\nThe program is restarting…',[]);setTimeout(()=>location.reload(),5000)}
+  catch(e){box('Update not completed','Please check your internet connection and try again.',[ok])}}
+ const offer=r=>box('🎉 New version available','Version '+r.latest+' is ready (you have '+r.current+').\n'+(r.notes?'\nWhat’s new:\n'+r.notes+'\n':'')+'\nYour data stays safe. It takes about a minute.',
+  [['Update now',true,install],['Later',false,()=>{later=r.latest;close()}]]);
+ window.appUpdate=async function(){box('🔍 Checking for updates…','Please wait.',[]);
+  try{const r=await ask({});if(r.err)throw Error(r.err);r.latest?offer(r):box('✅ You are up to date','You have the latest version ('+r.current+').',[ok])}
+  catch(e){box('Could not check for updates','Please check your internet connection and try again.',[ok])}};
+ setInterval(async()=>{if(!TOK){last=0;close();return}
+  if(Date.now()-last<4*3600e3||document.getElementById('updBox'))return;last=Date.now();
+  try{const r=await ask({});if(r.latest&&r.latest!==later)offer(r)}catch(e){}},5000);
+})();
 </script>
 <script>if(!window.sameParty)window.sameParty=(a,b)=>String(a||'').trim().toLowerCase()==String(b||'').trim().toLowerCase();if(typeof round2=='undefined')window.round2=x=>Math.round(((+x||0)+Number.EPSILON)*100)/100;
 
