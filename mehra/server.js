@@ -21,11 +21,20 @@ async function cloudAI(system,user,json){
 
 const COLS=['employees','payroll','invoices','maintenance','expenses','clients','jobs','attendance','inventory','documents','quality','cheques','notes','suppliers','receipts','payments','journal','ledgers','stockgroups','units','godowns','pricelists','stockmoves','purchaseorders','salesorders','receiptnotes','deliverynotes','stockjournals','physicalstock','rejectionsin','rejectionsout','stockcategories','materialin','materialout','quotations','recurring','budgets','costcentres','bankstatements'];
 const ADMC=['payroll','cheques','receipts','payments','journal','ledgers'];
-const hash=(p,s)=>crypto.scryptSync(p,s,32).toString('hex');
+const hash=(p,s)=>crypto.scryptSync(p,s,32).toString('hex');   // legacy hash (still accepted so nobody is locked out; upgraded at next sign-in)
+const SCP={N:32768,r:8,p:1,maxmem:96*1024*1024};
+const hashV2=(p,s)=>'v2$'+crypto.scryptSync(String(p).slice(0,1024),s,32,SCP).toString('hex');
+const isV2=h=>typeof h=='string'&&h.startsWith('v2$');
+const pwOk=(u,p)=>same(isV2(u.h)?hashV2(p,u.s):hash(String(p).slice(0,1024),u.s),u.h);
+const setPw=(u,p)=>{u.s=crypto.randomBytes(16).toString('hex');u.h=hashV2(p,u.s)};
+const DUMMY={s:'00'.repeat(16),h:'v2$'+'00'.repeat(32)};   // compared when the username does not exist, so timing does not reveal which usernames exist
+const MINPW=()=>Math.max(10,+D.cfg.minPw||10);
+const COMMON=/^(password|passw0rd|admin|administrator|welcome|qwerty|letmein|iloveyou|mehra|accounting|changeme|123456|12345678|abc123)/i;
 const same=(a,b)=>{const x=Buffer.from(String(a)),y=Buffer.from(String(b));return x.length==y.length&&crypto.timingSafeEqual(x,y)};
-const strong=p=>typeof p=='string'&&p.length>=D.cfg.minPw&&/[A-Za-z]/.test(p)&&/\d/.test(p);
+const strong=p=>typeof p=='string'&&p.length>=MINPW()&&p.length<=128&&/[A-Za-z]/.test(p)&&/\d/.test(p)&&!COMMON.test(p);
 const okName=n=>typeof n=='string'&&/^[A-Za-z0-9._ -]{3,30}$/.test(n.trim());
-const mk=(u,p,role,must)=>{const s=crypto.randomBytes(8).toString('hex');return{u,s,h:hash(p,s),role,must:!!must}};
+const mk=(u,p,role,must)=>{const s=crypto.randomBytes(16).toString('hex');return{u,s,h:hashV2(p,s),role,must:!!must}};
+const firstAdmin=()=>{const pw=crypto.randomBytes(12).toString('base64url');console.log('\n=====================================================\n FIRST RUN. Sign in with:  admin   /   '+pw+'\n Shown only once - write it down. You must choose your own password at first sign-in.\n=====================================================\n');return mk('admin',pw,'admin',true)};
 // ---- SQLite storage. One table per collection (id + the row as JSON), plus users and key/value (settings, cfg). ----
 // ---- Multi-company: every company has its own folder (own database, users, backups, logo, audit trail). The first company stays in this folder. ----
 let db,tx,idOf,dbPut,dbDel,dbAll,putMeta,D,kvGet,PORT,SUP,BRD,ICO,save,BKD,BKRE,AUDH,AUD,ALF,AL,sh,desc,diff,snap,BK2,copy2,bk,armBk,FACE,saveFace,NOFACE,DBF,F,soon;let CURIP='',AUX=null,CUR='main';
@@ -53,8 +62,8 @@ if(db.prepare("SELECT 1 FROM kv WHERE k='init'").get()){
  D=old||{};COLS.forEach(c=>{D[c]=Array.isArray(D[c])?D[c]:[];D[c].forEach(r=>{if(r._id==null)r._id=crypto.randomBytes(8).toString('hex')})});
  D.users=Array.isArray(D.users)?D.users:[];
  D.settings=Object.assign({co:SEED.co,appName:'MEHRA Accounting Software',lic:SEED.lic,licExp:SEED.licExp,addr:SEED.addr,trn:SEED.trn||'',vat:SEED.vat??5,cur:SEED.cur||'AED',fyM:SEED.fyM||1,openCash:0,fixed:0,capital:0},D.settings);
- D.cfg=Object.assign({idleH:12,idleMin:10,maxFail:5,lockMin:15,minPw:8,port:3000,backupH:6,keepDays:60},D.cfg);
- if(!D.users.length){D.users=[SEED.adm||mk('admin','admin123','admin',true)];console.log('First run: sign in with admin / admin123. You will be asked to choose a new password.')}
+ D.cfg=Object.assign({idleH:12,idleMin:10,maxFail:5,lockMin:15,minPw:12,port:3000,backupH:6,keepDays:60},D.cfg);
+ if(!D.users.length){D.users=[SEED.adm||firstAdmin()]}
  tx(()=>{COLS.forEach(c=>dbPut(c,D[c]));putMeta(db,D);db.prepare("INSERT INTO kv(k,v) VALUES('init',?)").run(new Date().toISOString())});
  if(old){COLS.forEach(c=>{const n=db.prepare('SELECT COUNT(*) n FROM "'+c+'"').get().n;if(n!=D[c].length){console.error('Migration check failed for '+c+' ('+n+' of '+D[c].length+'). Delete mehra.db and try again; data.json was not touched.');process.exit(1)}});
   try{fs.renameSync(F,F+'.migrated')}catch(e){}
@@ -62,10 +71,10 @@ if(db.prepare("SELECT 1 FROM kv WHERE k='init'").get()){
 }
 COLS.forEach(c=>D[c]=D[c]||[]);
 D.settings=Object.assign({co:SEED.co,appName:'MEHRA Accounting Software',lic:SEED.lic,licExp:SEED.licExp,addr:SEED.addr,trn:SEED.trn||'',vat:SEED.vat??5,cur:SEED.cur||'AED',fyM:SEED.fyM||1,openCash:0,fixed:0,capital:0},D.settings);
-D.cfg=Object.assign({idleH:12,idleMin:10,maxFail:5,lockMin:15,minPw:8,port:3000,backupH:6,keepDays:60},D.cfg);
+D.cfg=Object.assign({idleH:12,idleMin:10,maxFail:5,lockMin:15,minPw:12,port:3000,backupH:6,keepDays:60},D.cfg);
 const PORT=+process.env.PORT||+D.cfg.port||3000,SUP=process.env.MEHRA_LOOP=='1',BRD=path.join(DIRX,'branding'),ICO=path.join(DIR,'mehra.ico');
-if(!D.users||!D.users.length){D.users=[SEED.adm||mk('admin','admin123','admin',true)];console.log('First run: sign in with admin / admin123. You will be asked to choose a new password.')}
-D.users.forEach(u=>{if(hash('admin123',u.s)==u.h)u.must=true});   // anyone still on the default password must change it
+if(!D.users||!D.users.length){D.users=[SEED.adm||firstAdmin()]}
+D.users.forEach(u=>{if(pwOk(u,'admin123'))u.must=true});   // anyone still on the default password must change it
 const save=()=>tx(()=>putMeta(db,D));   // settings, configuration and users (small); data rows are saved one by one with dbPut / dbDel
 save();
 const BKD=path.join(DIRX,'backups'),BKRE=/^data-[A-Za-z0-9._-]+\.(db|json)$/;
@@ -99,7 +108,7 @@ let JT=null;const soon=()=>{if(JT)return;JT=setTimeout(()=>{JT=null;try{fs.mkdir
 let BKT;const armBk=()=>{clearInterval(BKT);BKT=setInterval(bk,Math.max(1,D.cfg.backupH)*3600e3)};
 save();bk();armBk();
 if(DIRX==DIR)try{fs.writeFileSync(path.join(DIR,'port.txt'),String(PORT))}catch(e){}
-let FACE=kvGet('face')||{};
+let FACE=Object.assign(Object.create(null),kvGet('face')||{});
 const saveFace=()=>db.prepare('INSERT INTO kv(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v').run('face',JSON.stringify(FACE));
 const NOFACE=path.join(DIRX,'no-face.txt');   // emergency switch: create this empty file next to server.js to turn the face check off, delete it to turn it on again
 
@@ -117,12 +126,22 @@ COS.forEach(c=>openCo(c.id));use(CTXS.main);
 // ---- PDF maker: uses Microsoft Edge or Google Chrome already installed on this computer (no internet, no extra packages) ----
 const E1=process.env['ProgramFiles(x86)'],E2=process.env.ProgramFiles,E3=process.env.LocalAppData;
 const BROWSERS=[E1&&E1+'\\Microsoft\\Edge\\Application\\msedge.exe',E2&&E2+'\\Microsoft\\Edge\\Application\\msedge.exe',E2&&E2+'\\Google\\Chrome\\Application\\chrome.exe',E1&&E1+'\\Google\\Chrome\\Application\\chrome.exe',E3&&E3+'\\Google\\Chrome\\Application\\chrome.exe','/Applications/Google Chrome.app/Contents/MacOS/Google Chrome','/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge','/usr/bin/google-chrome','/usr/bin/chromium','/usr/bin/chromium-browser','/usr/bin/microsoft-edge'].filter(Boolean);
+const PDFCSP='<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data:; style-src \'unsafe-inline\'; font-src data:; script-src \'none\'; frame-src \'none\'; object-src \'none\'; base-uri \'none\'; form-action \'none\'">';
+const guardPdf=h=>'<!doctype html><meta charset="utf-8">'+PDFCSP+String(h)
+ .replace(/<script\b[\s\S]*?<\/script\s*>/gi,'')
+ .replace(/<\s*\/?\s*(script|iframe|frame|frameset|object|embed|applet|link|base|form|audio|video|source|track|portal)\b[^>]*>/gi,'')
+ .replace(/<meta\b[^>]*http-equiv[^>]*>/gi,'')
+ .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi,'')
+ .replace(/\b(href|src|action|formaction|xlink:href|poster|data|background)\s*=\s*("(?!data:image\/|#)[^"]*"|'(?!data:image\/|#)[^']*')/gi,'$1=""')
+ .replace(/@import[^;]*;?/gi,'')
+ .replace(/url\(\s*(['"]?)(?!data:image\/|data:font|data:application\/font)[^)]*\)/gi,'none');   // an invoice is only text, tables and embedded pictures: nothing that loads files or web pages
+const PDFNET=process.env.MEHRA_PDF_NOPROXY=='1'?[]:['--proxy-server=http://127.0.0.1:9','--proxy-bypass-list=<-loopback>'];
 const toPdf=html=>new Promise((ok,no)=>{
  const b=BROWSERS.find(p=>fs.existsSync(p));if(!b)return no(new Error('Microsoft Edge or Google Chrome was not found on this computer'));
  const t0=path.join(os.tmpdir(),'mehra-'+crypto.randomBytes(6).toString('hex')),h=t0+'.html',o=t0+'.pdf',pr=t0+'-profile';
- fs.writeFileSync(h,html);
+ fs.writeFileSync(h,guardPdf(html));
  const clean=()=>{[h,o].forEach(f=>{try{fs.unlinkSync(f)}catch(e){}});try{fs.rmSync(pr,{recursive:true,force:true})}catch(e){}};
- const p=spawn(b,['--headless=new','--disable-gpu','--no-first-run','--no-pdf-header-footer','--print-to-pdf-no-header','--user-data-dir='+pr,'--print-to-pdf='+o,pathToFileURL(h).href],{windowsHide:true,stdio:'ignore'});
+ const p=spawn(b,['--headless=new','--disable-gpu','--disable-extensions','--disable-background-networking','--disable-sync',...PDFNET,'--no-first-run','--no-pdf-header-footer','--print-to-pdf-no-header','--user-data-dir='+pr,'--print-to-pdf='+o,pathToFileURL(h).href],{windowsHide:true,stdio:'ignore'});
  const tm=setTimeout(()=>{try{p.kill()}catch(e){}clean();no(new Error('PDF took too long'))},45000);
  p.on('error',e=>{clearTimeout(tm);clean();no(e)});
  p.on('exit',async()=>{
@@ -137,7 +156,14 @@ const cleanName=n=>{n=String(n||'').replace(/[^A-Za-z0-9._ -]/g,'').trim().slice
 const psRun=(script,env)=>new Promise((ok,no)=>{let o='',e='';const p=spawn('powershell',['-NoProfile','-ExecutionPolicy','Bypass','-Command',script],{env:Object.assign({},process.env,env),windowsHide:true});
  p.stdout.on('data',d=>o+=d);p.stderr.on('data',d=>e+=d);p.on('error',no);const tm=setTimeout(()=>{try{p.kill()}catch(x){}no(new Error('timed out'))},15000);
  p.on('exit',c=>{clearTimeout(tm);c?no(new Error(e.trim().split('\n')[0]||'failed')):ok(o.trim())})});
-const T={},FAIL={},PEND={};
+const T=Object.create(null),FAIL=Object.create(null),PEND=Object.create(null),IPF=Object.create(null);   // no prototype: a username like "__proto__" cannot poison every object
+const MAXLIFE=(+process.env.MEHRA_SESSION_H||12)*3600e3;   // a session ends after this long even if the person keeps working
+const ipBlocked=(k,max)=>{const e=IPF[k];return !!e&&e.t>Date.now()&&e.n>=max};
+const ipFailed=(k,win)=>{const n=Date.now(),e=IPF[k]&&IPF[k].t>n?IPF[k]:(IPF[k]={n:0,t:n+win});e.n++};
+const pwCheck=(u,p)=>{const k='P|'+CUR+'|'+u.u;if(ipBlocked(k,5))return 'lock';if(pwOk(u,String(p||'')))return true;ipFailed(k,9e5);return false};
+const PWCHK=(s,u,p)=>{const r=pwCheck(u,p);if(r===true)return false;send(s,r=='lock'?429:403,{err:r=='lock'?'Too many wrong attempts. Try again in 15 minutes.':'Your current password is wrong'});return true};
+setInterval(()=>{const n=Date.now();for(const k in IPF)if(IPF[k].t<n)delete IPF[k];for(const k in FAIL)if(FAIL[k].until<n&&n-(FAIL[k].last||0)>36e5)delete FAIL[k];for(const t in T)if(n-T[t].at>43200e3||n-(T[t].born||T[t].at)>MAXLIFE)delete T[t];for(const k in PEND)if(n-PEND[k].at>3e5)delete PEND[k]},6e4).unref();
+let PDFN=0;
 // ---- Face lock (Windows Hello / WebAuthn). The server checks the signature itself, so nobody can skip it from the browser. ----
 const faceOn=u=>!fs.existsSync(NOFACE)&&(FACE[String(u).toLowerCase()]||[]).length>0;
 const WAok=(q,r,type,chal,cred)=>{try{
@@ -164,7 +190,10 @@ const lockHit=(col,r,o)=>{if(!inLock(r,col)&&!inLock(o,col))return false;if(!o)r
  return [...new Set([...Object.keys(r),...Object.keys(o)])].some(k=>k!='_id'&&!f.includes(k)&&String(r[k]??'')!==String(o[k]??''))};
 const rows=(c,adm)=>c=='employees'&&!adm?D[c].map(r=>({...r,basic:'',allow:'',wfix:'',wacct:''})):D[c];
 const send=(s,c,o)=>{s.writeHead(c,{'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff'});s.end(JSON.stringify(o))};
-const body=q=>new Promise(r=>{let b='';q.on('data',c=>{b+=c;if(b.length>5e7)q.destroy()});q.on('end',()=>{try{r(JSON.parse(b||'{}'))}catch(e){r({})}})});
+const body=(q,lim)=>new Promise((r,j)=>{const ch=[];let n=0,done=false;const tm=setTimeout(()=>{if(!done){done=true;q.destroy();j(Object.assign(new Error('timeout'),{code:408}))}},120000);
+ q.on('data',c=>{if(done)return;n+=c.length;if(n>(lim||2e6)){done=true;clearTimeout(tm);q.pause();j(Object.assign(new Error('too large'),{code:413}));return}ch.push(c)});
+ q.on('end',()=>{if(done)return;done=true;clearTimeout(tm);try{const o=JSON.parse(Buffer.concat(ch).toString('utf8')||'{}');r(o&&typeof o=='object'&&!Array.isArray(o)?o:{})}catch(e){r({})}});
+ q.on('error',()=>{if(!done){done=true;clearTimeout(tm);j(new Error('aborted'))}})});
 // ---- Ollama: free AI on this computer, or an Ollama cloud model (for example glm-5.3-flash:cloud). Used when there is no Anthropic key. ----
 const OLLP=+process.env.OLLAMA_PORT||11434,OLF=path.join(DIR,'ai-local-model.txt');
 const oll=(p,obj,tmo)=>new Promise((res,rej)=>{const ob=obj?JSON.stringify(obj):'';const rq=http.request({hostname:'127.0.0.1',port:OLLP,path:p,method:obj?'POST':'GET',headers:obj?{'content-type':'application/json','content-length':Buffer.byteLength(ob)}:{},timeout:tmo||300000},r=>{let d='';r.on('data',c=>d+=c);r.on('end',()=>{let j={};try{j=JSON.parse(d||'{}')}catch(e){}res({code:r.statusCode,j})})});rq.on('error',rej);rq.on('timeout',()=>rq.destroy(new Error('It took too long. A cloud model or a smaller model is faster.')));if(obj)rq.write(ob);rq.end()});
@@ -176,7 +205,7 @@ const ollModel=async()=>{let m=aiChoice();if(m=='claude')m='';if(m)return m;try{
 const ollErr=(j,m,code)=>{const e=String(j&&j.error||('Local AI error '+code));return e+(/not found/i.test(e)?' - open Command Prompt and run: ollama pull '+m:'')+(/unauthori|sign.?in|401/i.test(e)?' - open Command Prompt and run: ollama signin':'')};
 const pjson=t=>{try{return JSON.parse(t)}catch(e){const m=/\{[\s\S]*\}/.exec(String(t||''));try{return m?JSON.parse(m[0]):{}}catch(x){return{}}}};
 // Auto-lock: background refreshes do not keep a session alive. A session idle longer than Security policy > Auto-lock (idleMin, 0 = never) is dropped.
-const who=q=>{const t=q.headers['x-token'],x=T[t];if(!x||x.co!=CUR)return null;const n=Date.now();if(n-x.at>D.cfg.idleH*3600e3){delete T[t];return null}
+const who=q=>{const t=q.headers['x-token'],x=T[t];if(!x||x.co!=CUR)return null;const n=Date.now();if(n-x.at>D.cfg.idleH*3600e3||n-(x.born||x.at)>MAXLIFE){delete T[t];return null}
  const lim=(+D.cfg.idleMin||0)*60e3,cl=q.headers['x-idle'];
  if(lim&&n-(x.act||x.at)>lim+30e3){delete T[t];try{AL(x.u,'auto-lock','no activity for '+D.cfg.idleMin+' minute(s)')}catch(e){}return null}
  if(cl!=null&&cl!==''&&isFinite(+cl)&&+cl>=0)x.act=Math.max(x.act||0,n-Math.min(+cl,86400)*1000);
@@ -187,10 +216,26 @@ if(D.cfg.https!==false&&process.env.MEHRA_HTTPS!='0'){try{
  const names=['localhost','127.0.0.1'];const hn=os.hostname();if(/^[A-Za-z0-9.-]+$/.test(hn))names.push(hn);
  Object.values(os.networkInterfaces()).flat().filter(i=>i.family=='IPv4'&&!i.internal).forEach(i=>names.push(i.address));
  TLS=ensureCert(CERTD,names);if(TLS.made)console.log('Made a new HTTPS certificate for: '+TLS.names.join(', '))}
- catch(e){console.error('HTTPS certificate could not be made ('+e.message+'). Using plain HTTP instead.')}}
+ catch(e){console.error('HTTPS certificate could not be made ('+e.message+').\nFor safety MEHRA will NOT start without HTTPS (passwords would travel unencrypted).\nFix the problem above. Only if you accept the risk, set MEHRA_HTTPS=0 to run without HTTPS.');process.exit(1)}}
 const SCHEME=TLS?'https':'http';
+const flag=(env,file)=>process.env[env]=='1'||fs.existsSync(path.join(DIR,file));
+const readList=f=>{try{return fs.readFileSync(path.join(DIR,f),'utf8').split(/\r?\n/).map(x=>x.trim().toLowerCase()).filter(x=>x&&x[0]!='#')}catch(e){return []}};
+const EXTRA_HOSTS=readList('allowed-hosts.txt'),LANONLY=!flag('MEHRA_ALLOW_PUBLIC','allow-public.txt'),HSTS=flag('MEHRA_HSTS','hsts.txt');
+const CSPV="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' blob: data:; frame-src 'self' blob:; worker-src 'self' blob:; media-src 'self' blob: data:; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+const SECH={'x-content-type-options':'nosniff','x-frame-options':'DENY','referrer-policy':'no-referrer','permissions-policy':'camera=(), microphone=(), geolocation=(), payment=(), usb=()','cross-origin-resource-policy':'same-origin'};
+if(process.env.MEHRA_CSP!='0')SECH['content-security-policy']=CSPV;
+const PRIV=ip=>{ip=String(ip||'').replace(/^::ffff:/,'');if(ip=='::1'||/^(10\.|127\.|192\.168\.|169\.254\.)/.test(ip)||/^(fe80|fc|fd)/i.test(ip))return true;const m=/^172\.(\d+)\./.exec(ip);if(m&&+m[1]>=16&&+m[1]<=31)return true;return /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(ip)};   // office network, this computer, Tailscale
+const HN=os.hostname().toLowerCase();
+const hostOk=h=>{h=String(h||'').toLowerCase().replace(/^\[|\]/g,'').replace(/:\d+$/,'');return !!h&&(/^\d{1,3}(\.\d{1,3}){3}$/.test(h)||h.includes(':')||h=='localhost'||h==HN||h==HN+'.local'||EXTRA_HOSTS.includes(h))};   // DNS-rebinding defence: a web page on another name cannot talk to this server
+const NOTED={};const note=m=>{const n=Date.now();if(NOTED[m]&&n-NOTED[m]<6e4)return;if(Object.keys(NOTED).length>200)for(const k in NOTED)delete NOTED[k];NOTED[m]=n;console.error('[security] '+m)};
+const gateReq=(q,s)=>{for(const k in SECH)s.setHeader(k,SECH[k]);if(TLS&&HSTS)s.setHeader('strict-transport-security','max-age=31536000');
+ const ip=String(q.socket.remoteAddress||''),no=(c,m)=>{s.writeHead(c,{'content-type':'text/plain','cache-control':'no-store'});s.end(m);return true};
+ if(LANONLY&&!PRIV(ip)){note('refused a connection from outside the local network ('+ip+'). To host MEHRA on the internet on purpose, create an empty file allow-public.txt next to server.js.');return no(403,'Forbidden')}
+ if(!hostOk(q.headers.host)){note('refused unknown host name "'+String(q.headers.host).slice(0,80)+'" from '+ip+'. If you use a real domain name for MEHRA, add it to allowed-hosts.txt (one name per line).');return no(421,'Unknown host name')}
+ if(q.method!='GET'&&q.method!='HEAD'&&q.headers.origin!==undefined){let ok=false;try{ok=new URL(q.headers.origin).host==q.headers.host}catch(e){}if(!ok){note('refused a cross-site request from origin '+String(q.headers.origin).slice(0,80));return no(403,'Forbidden')}}   // another website cannot make a signed-in browser act here
+ return false};
 const handler=async(q,s)=>{
- try{selCo(q);
+ try{if(gateReq(q,s))return;selCo(q);
  if(q.method=='GET'&&(q.url=='/'||q.url=='/index.html')){s.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'});return s.end(fs.readFileSync(APP))}
  CURIP=String(q.socket.remoteAddress||'');const P=q.url.split('?')[0];
  if(q.method=='GET'&&TLS&&P=='/mehra-cert.cer'){try{const d=fs.readFileSync(path.join(CERTD,'mehra-cert.cer'));s.writeHead(200,{'content-type':'application/x-x509-ca-cert','content-disposition':'attachment; filename="mehra-cert.cer"'});return s.end(d)}catch(e){s.writeHead(404);return s.end()}}
@@ -201,29 +246,37 @@ const handler=async(q,s)=>{
  if(q.method=='GET'&&P=='/manifest.webmanifest'){s.writeHead(200,{'content-type':'application/manifest+json','cache-control':'no-cache'});return s.end(JSON.stringify({name:(D.settings&&D.settings.appName)||'MEHRA Accounting Software',short_name:'MEHRA',start_url:'/',scope:'/',display:'standalone',orientation:'any',background_color:'#08080f',theme_color:'#08080f',icons:[{src:'/pwa-icon-192.png',sizes:'192x192',type:'image/png',purpose:'any'},{src:'/pwa-icon-512.png',sizes:'512x512',type:'image/png',purpose:'any'},{src:'/pwa-icon-512.png',sizes:'512x512',type:'image/png',purpose:'maskable'}]}))}
  if(q.method=='GET'&&P=='/sw.js'){s.writeHead(200,{'content-type':'application/javascript','cache-control':'no-cache','service-worker-allowed':'/'});return s.end("self.addEventListener('install',function(){self.skipWaiting()});self.addEventListener('activate',function(e){e.waitUntil(self.clients.claim())});self.addEventListener('fetch',function(){});")}
  if(q.method=='GET'&&(P=='/pwa-icon-192.png'||P=='/pwa-icon-512.png')){try{const d=fs.readFileSync(path.join(DIR,P.slice(1)));s.writeHead(200,{'content-type':'image/png','cache-control':'public, max-age=86400'});return s.end(d)}catch(e){s.writeHead(404);return s.end()}}
- const b=await body(q);selCo(q);CURIP=String(q.socket.remoteAddress||'');
+ if(q.method!='POST')return send(s,405,{err:'Method not allowed'});
+ selCo(q);CURIP=String(q.socket.remoteAddress||'');
+ if(q.url!='/api/login'&&!who(q)){s.setHeader('connection','close');return send(s,401,{err:'Please sign in'})}   // nobody can make the server read a large upload without signing in first
+ const LIM={'/api/login':16384,'/api/op':6e7,'/api/ai-entry':6e7,'/api/pdf':8e6,'/api/brand/logo':5e6,'/api/brand/icon':4e6};
+ let b;try{b=await body(q,LIM[q.url]||2e6)}catch(e){s.setHeader('connection','close');return send(s,{413:413,408:408}[e.code]||400,{err:e.code==413?'The request is too large':'Bad request'})}
+ selCo(q);CURIP=String(q.socket.remoteAddress||'');
  if(q.url=='/api/login'){
   if(b.k){const P=PEND[b.k];delete PEND[b.k];                            // step 2: the face / Windows Hello answer
    if(!P||Date.now()-P.at>12e4||!b.fa)return send(s,401,{err:'Face check timed out. Please sign in again.'});
    const cr=(FACE[P.u.toLowerCase()]||[]).find(x=>x.id==b.fa.id);
-   if(!cr||!WAok(q,b.fa,'webauthn.get',P.c,cr)){AL(P.u,'login FAILED','face check failed from '+q.socket.remoteAddress);return send(s,401,{err:'Face check failed. Please sign in again.'})}
-   const t2=crypto.randomBytes(16).toString('hex');T[t2]={u:P.u,at:Date.now(),act:Date.now(),co:CUR};AL(P.u,'login','password + face from '+q.socket.remoteAddress);return send(s,200,{t:t2})}
-  const k=String(b.u||'').trim().toLowerCase(),f=FAIL[k]||(FAIL[k]={n:0,until:0});
+   if(!cr||!WAok(q,b.fa,'webauthn.get',P.c,cr)){ipFailed('L|'+CURIP,9e5);AL(P.u,'login FAILED','face check failed from '+q.socket.remoteAddress);return send(s,401,{err:'Face check failed. Please sign in again.'})}
+   const t2=crypto.randomBytes(32).toString('hex');T[t2]={u:P.u,at:Date.now(),born:Date.now(),act:Date.now(),co:CUR};AL(P.u,'login','password + face from '+q.socket.remoteAddress);return send(s,200,{t:t2})}
+  if(ipBlocked('L|'+CURIP,25))return send(s,429,{err:'Too many wrong attempts from this computer. Try again in 15 minutes.'});
+  const k=CUR+'|'+CURIP+'|'+String(b.u||'').trim().toLowerCase().slice(0,60),f=FAIL[k]||(FAIL[k]={n:0,until:0});f.last=Date.now();
   if(f.until>Date.now())return send(s,429,{err:'Too many wrong attempts. Try again in '+Math.ceil((f.until-Date.now())/60000)+' minute(s).'});
   const u=D.users.find(x=>x.u==b.u)||D.users.find(x=>String(x.u).toLowerCase()==String(b.u||'').trim().toLowerCase());   // tolerate capital letters and stray spaces in the username
-  if(!u||!same(hash(String(b.p||''),u.s),u.h)){AL(String(b.u||'').slice(0,40),'login FAILED','from '+q.socket.remoteAddress);if(++f.n>=D.cfg.maxFail){f.until=Date.now()+D.cfg.lockMin*60e3;f.n=0}return send(s,401,{err:'Wrong username or password'})}
-  f.n=0;
+  const pw=String(b.p||'').slice(0,256),okp=pwOk(u||DUMMY,pw);
+  if(!u||!okp){ipFailed('L|'+CURIP,9e5);AL(String(b.u||'').slice(0,40),'login FAILED','from '+q.socket.remoteAddress);if(++f.n>=D.cfg.maxFail){f.until=Date.now()+D.cfg.lockMin*60e3;f.n=0}return send(s,401,{err:'Wrong username or password'})}
+  f.n=0;if(!isV2(u.h)){setPw(u,pw);save()}   // old-style password hash upgraded to the stronger one
   if(faceOn(u.u)){const pk=crypto.randomBytes(16).toString('hex'),c=crypto.randomBytes(32).toString('base64url');Object.keys(PEND).forEach(x=>{if(Date.now()-PEND[x].at>12e4)delete PEND[x]});PEND[pk]={u:u.u,c,at:Date.now()};return send(s,200,{face:1,k:pk,c,ids:FACE[u.u.toLowerCase()].map(x=>x.id)})}
-  const t=crypto.randomBytes(16).toString('hex');T[t]={u:u.u,at:Date.now(),act:Date.now(),co:CUR};AL(u.u,'login','from '+q.socket.remoteAddress);return send(s,200,{t})}
+  const t=crypto.randomBytes(32).toString('hex');T[t]={u:u.u,at:Date.now(),born:Date.now(),act:Date.now(),co:CUR};AL(u.u,'login','from '+q.socket.remoteAddress);return send(s,200,{t})}
  if(q.url=='/api/logout'){delete T[q.headers['x-token']];return send(s,200,{})}
  const u=who(q);if(!u)return send(s,401,{err:'Please sign in'});
  const adm=u.role=='admin';
+ if(u.must&&!['/api/db','/api/account','/api/logout','/api/ping'].includes(q.url))return send(s,403,{err:'Please choose a new password first'});
  if(q.url=='/api/ping')return send(s,200,{});
  if(q.url=='/api/companies'){
   if(b.a=='list')return send(s,200,{cur:CUR,list:COS.map(c=>({id:c.id,name:coName(c)}))});
   if(b.a=='delete'){if(!adm)return send(s,403,{err:'Admin only'});const id=String(b.id||''),c=COS.find(x=>x.id==id);
    if(!c||id=='main'||id==CUR)return send(s,400,{err:'This company cannot be removed (the main company and the one you are working in are protected)'});
-   if(!same(hash(String(b.pw||''),u.s),u.h))return send(s,403,{err:'Your current password is wrong'});
+   if(PWCHK(s,u,b.pw))return;
    const x=openCo(id),nm=coName(c);try{x.stopBk();x.db.close()}catch(e){}delete CTXS[id];
    try{fs.renameSync(path.join(DIR,c.dir),path.join(DIR,'companies','_removed-'+id+'-'+Date.now()))}catch(e){return send(s,500,{err:'Could not archive the company folder: '+e.message})}
    COS=COS.filter(z=>z.id!=id);fs.writeFileSync(COF,JSON.stringify(COS.map(z=>({id:z.id,dir:z.dir}))));Object.keys(T).forEach(t=>{if(T[t].co==id)delete T[t]});AL(u.u,'company archived',nm+' ('+id+')');return send(s,200,{})}
@@ -243,28 +296,30 @@ const handler=async(q,s)=>{
    if(ok){try{crypto.createPublicKey({key:Buffer.from(r.pub,'base64url'),format:'der',type:'spki'})}catch(e){ok=false}}
    if(!ok)return send(s,400,{err:'Face lock could not be registered. Try again.'});
    FACE[key]=L.concat({id:String(r.id),pub:String(r.pub),alg:+r.alg,at:new Date().toISOString()});saveFace();AL(u.u,'face lock added','');return send(s,200,{n:FACE[key].length})}
-  if(b.a=='del'){if(!same(hash(String(b.cur||''),u.s),u.h))return send(s,403,{err:'Your current password is wrong'});delete FACE[key];saveFace();AL(u.u,'face lock removed','');return send(s,200,{n:0})}
+  if(b.a=='del'){if(PWCHK(s,u,b.cur))return;delete FACE[key];saveFace();AL(u.u,'face lock removed','');return send(s,200,{n:0})}
   return send(s,400,{err:'Bad request'})}
  if(q.url=='/api/db'){const o={me:{u:u.u,role:u.role,must:!!u.must,idleMin:D.cfg.idleMin}};COLS.forEach(c=>o[c]=ADMC.includes(c)&&!adm?[]:rows(c,adm));const{openCash,fixed,capital,auditlog,wps,wpsRows,lab,settlements,leaves,ct,ctAssets,...pub}=D.settings;   // money, salary and history: admin only
    o.settings=adm?D.settings:pub;return send(s,200,o)}
  if(q.url=='/api/account'){const{cur,nu,np}=b,me=q.headers['x-token'];       // any signed-in user: change own username and/or password
-  if(!same(hash(String(cur||''),u.s),u.h))return send(s,403,{err:'Your current password is wrong'});
+  if(PWCHK(s,u,cur))return;
   const name=String(nu||'').trim()||u.u;
   if(name!=u.u){if(!okName(name))return send(s,400,{err:'Username must be 3-30 characters: letters, numbers, space . _ -'});if(D.users.some(x=>x!==u&&x.u.toLowerCase()==name.toLowerCase()))return send(s,400,{err:'That username is already used'})}
-  if(np){if(!strong(np))return send(s,400,{err:'New password must be '+D.cfg.minPw+' or more characters with letters and numbers'});if(np==cur)return send(s,400,{err:'The new password must be different from the current one'})}
+  if(np){if(!strong(np))return send(s,400,{err:'New password must be '+MINPW()+' or more characters with letters and numbers'});if(np==cur)return send(s,400,{err:'The new password must be different from the current one'})}
   else if(u.must)return send(s,400,{err:'Please choose a new password'});
-  const old=u.u;u.u=name;if(name.toLowerCase()!=old.toLowerCase()&&FACE[old.toLowerCase()]){FACE[name.toLowerCase()]=FACE[old.toLowerCase()];delete FACE[old.toLowerCase()];saveFace()}if(np){u.s=crypto.randomBytes(8).toString('hex');u.h=hash(String(np),u.s);u.must=false}
+  const old=u.u;u.u=name;if(name.toLowerCase()!=old.toLowerCase()&&FACE[old.toLowerCase()]){FACE[name.toLowerCase()]=FACE[old.toLowerCase()];delete FACE[old.toLowerCase()];saveFace()}if(np){setPw(u,String(np));u.must=false}
   Object.keys(T).forEach(t=>{if(T[t].co==CUR&&T[t].u==old){if(np&&t!=me)delete T[t];else T[t].u=name}});
   AL(old,'account changed','username '+old+' -> '+name+(np?', password changed':''));save();return send(s,200,{u:name})}
- if(q.url=='/api/pdf'){if(typeof b.html!='string'||!b.html)return send(s,400,{err:'Nothing to make a PDF from'});
-  try{const d=await toPdf(b.html);s.writeHead(200,{'content-type':'application/pdf','cache-control':'no-store','x-content-type-options':'nosniff'});return s.end(d)}catch(e){console.error('PDF error:',e.message);return send(s,500,{err:e.message})}}
+ if(q.url=='/api/pdf'){if(typeof b.html!='string'||!b.html||b.html.length>8e6)return send(s,400,{err:'Nothing to make a PDF from'});
+  if(PDFN>=2)return send(s,503,{err:'The PDF maker is busy. Please try again in a moment.'});PDFN++;
+  try{const d=await toPdf(b.html);s.writeHead(200,{'content-type':'application/pdf','cache-control':'no-store','x-content-type-options':'nosniff'});return s.end(d)}catch(e){console.error('PDF error:',e.message);return send(s,500,{err:e.message})}finally{PDFN--}}
  if(q.url=='/api/op'){soon();const{col,kind,data}=b;
   if(col=='settings'&&kind=='auditadd'){                        // any signed-in user adds to the change history; the name comes from the sign-in
    const t=x=>String(x==null?'':x).slice(0,200),add=(Array.isArray(data)?data:[]).slice(0,500).filter(e=>e&&typeof e=='object').map(e=>({t:new Date().toISOString(),u:u.u,c:t(e.c),a:t(e.a),n:t(e.n),ch:(Array.isArray(e.ch)?e.ch:[]).slice(0,12).map(t)}));
    D.settings.auditlog=(D.settings.auditlog||[]).concat(add).slice(-1000);save();return send(s,200,adm?{log:D.settings.auditlog}:{})}
   if(col=='settings'){if(!adm)return send(s,403,{err:'Admin only'});if(!data||typeof data!='object'||Array.isArray(data))return send(s,400,{err:'Bad request'});data.auditlog=D.settings.auditlog||data.auditlog;AL(u.u,'settings changed',diff(D.settings,data));D.settings=data;save();return send(s,200,{rows:D.settings})}
   if(!COLS.includes(col)||(ADMC.includes(col)&&!adm)||!Array.isArray(data))return send(s,403,{err:'Not allowed'});
-  if(kind!='del'&&!data.every(r=>r&&typeof r=='object'&&!Array.isArray(r)))return send(s,400,{err:'Bad request'});
+  if(kind!='del'&&!data.every(r=>r&&typeof r=='object'&&!Array.isArray(r)&&(r._id==null||(typeof r._id=='string'&&r._id.length<=100)||Number.isFinite(r._id))))return send(s,400,{err:'Bad request'});
+  if(kind=='del'&&!data.every(x=>typeof x=='string'||Number.isFinite(x)))return send(s,400,{err:'Bad request'});
   const ch=[];
   const BC=String(D.settings.booksClosed||'');   // books closed up to this date (financial year closing): records on or before it cannot be added, changed or deleted
   if(BC&&LC.includes(col)){const dk=r=>String(r&&(r.date||r.sdate)||'').slice(0,10),chg=(r,o)=>!o||[...new Set([...Object.keys(r),...Object.keys(o)])].some(k=>k!='_id'&&!(FREE[col]||[]).includes(k)&&String(r[k]??'')!==String(o[k]??''));
@@ -287,7 +342,7 @@ const handler=async(q,s)=>{
  if(q.url=='/api/ai-setup'){                                      // AI model settings: Ollama running? which models are on this PC? which one MEHRA uses
   if(b.a=='key'){if(!adm)return send(s,403,{err:'Only an admin can change the Claude key.'});const k=String(b.key||'').trim();
    if(!/^sk-ant-[A-Za-z0-9_-]{20,300}$/.test(k))return send(s,400,{err:'That does not look like a Claude key. It should start with sk-ant-'});
-   fs.writeFileSync(AIKF,k);AL(u.u,'Claude key saved','ending ...'+k.slice(-4))}
+   fs.writeFileSync(AIKF,k,{mode:0o600});AL(u.u,'Claude key saved','ending ...'+k.slice(-4))}
   if(b.a=='delkey'){if(!adm)return send(s,403,{err:'Only an admin can remove the Claude key.'});try{fs.unlinkSync(AIKF)}catch(e){}AL(u.u,'Claude key removed','')}
   const key=!!aiKey(),envKey=!!process.env.ANTHROPIC_API_KEY;
   if(b.a=='set'){if(!adm)return send(s,403,{err:'Only an admin can change the AI model.'});const m=String(b.model||'').trim();
@@ -297,7 +352,7 @@ const handler=async(q,s)=>{
   let fixed='';try{fixed=fs.readFileSync(OLF,'utf8').trim()}catch(e){}
   let cm='claude-sonnet-5-5';try{cm=fs.readFileSync(path.join(DIR,'ai-model.txt'),'utf8').trim()||cm}catch(e){}
   return send(s,200,{key,envKey,up,list,fixed,claude:key&&useClaude(),cmodel:cm,model:up?await ollModel():''})}
- if(q.url=='/api/ai-entry'){                                      // "AI Entry": turns typed instructions / attached invoices into PROPOSED entries. Nothing is saved here - the browser shows them and the user confirms.
+ if(q.url=='/api/ai-entry'){if(ipBlocked('A|'+CUR+'|'+u.u,30))return send(s,429,{err:'Too many AI requests. Try again in a few minutes.'});ipFailed('A|'+CUR+'|'+u.u,6e5);                                      // "AI Entry": turns typed instructions / attached invoices into PROPOSED entries. Nothing is saved here - the browser shows them and the user confirms.
   const AIC={invoices:'no type trn party addr date due desc gross absd absrate absamt absn amt vatx vat tot',expenses:'date cat desc party vatx taxable vat amt pay chequeNo bank',attendance:'month emp site days absent otd adv fine note',clients:'name trn addr site svc val staff start end sup status',suppliers:'name trn addr rep mob phone email svc terms status',receipts:'date party inv amt pay ref note vatx',payments:'date party inv amt pay ref note vatx',journal:'date dr cr amt note'};
   const clean=o=>{const out=[];(Array.isArray(o.entries)?o.entries:[]).slice(0,40).forEach(e=>{if(!e||!AIC[e.col]||typeof e.fields!='object'||!e.fields)return;const ok=AIC[e.col].split(' '),f={};ok.forEach(k=>{const v=e.fields[k];if(v==null||v==='')return;f[k]=typeof v=='number'?v:String(v).slice(0,300)});if(Object.keys(f).length)out.push({col:e.col,fields:f,note:String(e.note||'').slice(0,300)})});
    return{entries:out,questions:(Array.isArray(o.questions)?o.questions:[]).slice(0,8).map(x=>String(x).slice(0,300)),summary:String(o.summary||'').slice(0,400)}};
@@ -341,15 +396,16 @@ const handler=async(q,s)=>{
  if(q.url=='/api/audit'){
   if(b.verify){let prev='GENESIS',n=0,bad=null;for(const r of db.prepare('SELECT * FROM audit ORDER BY seq').all()){if(r.prev!==prev||AUDH(r)!==r.h){bad=r.seq;break}prev=r.h;n++}return send(s,200,{ok:!bad,checked:n,bad})}
   const w=[],a=[];if(b.col){w.push('col=?');a.push(String(b.col))}if(b.rid){w.push('rid=?');a.push(String(b.rid))}if(b.q){w.push("(u||' '||a||' '||d||' '||rid) LIKE ?");a.push('%'+String(b.q).replace(/[%_]/g,'')+'%')}
-  const rows=db.prepare('SELECT * FROM audit'+(w.length?' WHERE '+w.join(' AND '):'')+' ORDER BY seq DESC LIMIT '+Math.min(+b.limit||500,2000)).all(...a);
+  const rows=db.prepare('SELECT * FROM audit'+(w.length?' WHERE '+w.join(' AND '):'')+' ORDER BY seq DESC LIMIT '+Math.min(Math.max(1,Math.floor(+b.limit)||500),2000)).all(...a);
   return send(s,200,{rows,total:db.prepare('SELECT COUNT(*) n FROM audit').get().n})}
- if(q.url=='/api/ai'){                                          // "Ask the AI": sends the question + summary figures to the Anthropic API (key in ai-key.txt or env ANTHROPIC_API_KEY)
+ if(q.url=='/api/ai'){if(ipBlocked('C|'+CUR+'|'+u.u,60))return send(s,429,{err:'Too many questions. Try again in a few minutes.'});ipFailed('C|'+CUR+'|'+u.u,6e5);
+  const HIST=(Array.isArray(b.history)?b.history:[]).slice(-8).filter(m=>m&&(m.role=='user'||m.role=='assistant')&&typeof m.content=='string').map(m=>({role:m.role,content:m.content.slice(0,2000)}));                                          // "Ask the AI": sends the question + summary figures to the Anthropic API (key in ai-key.txt or env ANTHROPIC_API_KEY)
   const key=aiKey();if(aiChoice()=='claude'&&!key)return send(s,200,{err:'Claude is selected but no Claude key is saved. Paste your key in the AI model box and press Save key.'});
-  const SYS='You are a careful financial and operations analyst for a UAE company (any kind of business: infer the type from the figures). Answer ONLY from the figures given; if the figures are not enough, say what is missing. Be practical and brief, use plain words, give amounts with the currency, and finish with 2-3 concrete actions. Do not invent numbers.';
+  const SYS='You are a careful financial and operations analyst for a UAE company (any kind of business: infer the type from the figures). Answer ONLY from the figures given; if the figures are not enough, say what is missing. Be practical and brief, use plain words, give amounts with the currency, and finish with 2-3 concrete actions. Do not invent numbers. Figures named vat_by_quarter are approximate: say so and point to the VAT return screen for the official number. When asked who owes money, use open_invoices and overdue_by_client. In a conversation, use the earlier messages for context.';
   if(!key||!useClaude()){                                         // FREE option: Ollama running on this computer (nothing leaves the PC)
    const om=await ollModel(),qn=String(b.question||'').slice(0,2000),cx=String(b.context||'').slice(0,30000);
    if(!qn)return send(s,400,{err:'Type a question first'});
-   try{const r=await oll('/api/chat',{model:om,stream:false,messages:[{role:'system',content:SYS},{role:'user',content:'Company figures (JSON):\n'+cx+'\n\nQuestion: '+qn}]});
+   try{const r=await oll('/api/chat',{model:om,stream:false,messages:[{role:'system',content:SYS},{role:'user',content:'Company figures (JSON):\n'+cx},...HIST,{role:'user',content:qn}]});
     if(r.code!=200)return send(s,200,{err:ollErr(r.j,om,r.code)});
     AL(u.u,'AI question (Ollama '+om+')',qn.slice(0,80));
     return send(s,200,{answer:(r.j.message&&r.j.message.content)||'',model:om})}
@@ -357,7 +413,7 @@ const handler=async(q,s)=>{
   let model='claude-sonnet-5-5';try{model=fs.readFileSync(path.join(DIR,'ai-model.txt'),'utf8').trim()||model}catch(e){}
   const question=String(b.question||'').slice(0,2000),ctx=String(b.context||'').slice(0,60000);
   if(!question)return send(s,400,{err:'Type a question first'});
-  const body=JSON.stringify({model,max_tokens:1500,system:'You are a careful financial and operations analyst for a UAE company (any kind of business: infer the type from the figures). Answer ONLY from the figures given; if the figures are not enough, say what is missing. Be practical and brief, use plain words, give amounts with the currency, and finish with 2-3 concrete actions. Do not invent numbers.',messages:[{role:'user',content:'Company figures (JSON):\n'+ctx+'\n\nQuestion: '+question}]});
+  const body=JSON.stringify({model,max_tokens:1500,system:'You are a careful financial and operations analyst for a UAE company (any kind of business: infer the type from the figures). Answer ONLY from the figures given; if the figures are not enough, say what is missing. Be practical and brief, use plain words, give amounts with the currency, and finish with 2-3 concrete actions. Do not invent numbers. Figures named vat_by_quarter are approximate: say so and point to the VAT return screen for the official number. When asked who owes money, use open_invoices and overdue_by_client. In a conversation, use the earlier messages for context.',messages:[{role:'user',content:'Company figures (JSON):\n'+ctx},...HIST,{role:'user',content:question}]});
   try{const r=await new Promise((res,rej)=>{const rq=require('https').request({hostname:'api.anthropic.com',path:'/v1/messages',method:'POST',headers:{'content-type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','content-length':Buffer.byteLength(body)},timeout:60000},p=>{let d='';p.on('data',c=>d+=c);p.on('end',()=>res({code:p.statusCode,txt:d}))});rq.on('error',rej);rq.on('timeout',()=>rq.destroy(new Error('Timed out')));rq.write(body);rq.end()});
    let j={};try{j=JSON.parse(r.txt||'{}')}catch(e){}
    if(r.code!=200)return send(s,200,{err:(j.error&&j.error.message)||('AI service error '+r.code)});
@@ -374,7 +430,7 @@ const handler=async(q,s)=>{
   if(buf.length<22||buf.length>2e6||buf.readUInt16LE(0)!=0||buf.readUInt16LE(2)!=1)return send(s,400,{err:'That is not a valid icon file.'});
   fs.writeFileSync(ICO,buf);return send(s,200,{})}
  if(q.url=='/api/config'){                                        // read / change server settings
-  if(b.set){const c=b.set,R={idleH:[1,168],idleMin:[0,1440],maxFail:[3,20],lockMin:[1,240],minPw:[6,32],port:[1024,65535],backupH:[1,168],keepDays:[7,3650]},n={};
+  if(b.set){const c=b.set,R={idleH:[1,168],idleMin:[0,1440],maxFail:[3,20],lockMin:[1,240],minPw:[10,64],port:[1024,65535],backupH:[1,168],keepDays:[7,3650]},n={};
    for(const k of Object.keys(R)){if(c[k]==null)continue;const v=Math.round(+c[k]);if(!(v>=R[k][0]&&v<=R[k][1]))return send(s,400,{err:'Value out of range for '+k+' ('+R[k][0]+' to '+R[k][1]+')'});n[k]=v}
    if(typeof c.https=='boolean')n.https=c.https;if(typeof c.backupDir=='string')n.backupDir=c.backupDir.trim().slice(0,260);AL(u.u,'config changed',JSON.stringify(n));
    const portChanged=n.port!=null&&n.port!=D.cfg.port;Object.assign(D.cfg,n);save();armBk();try{fs.writeFileSync(path.join(DIR,'port.txt'),String(D.cfg.port))}catch(e){}
@@ -414,22 +470,22 @@ const handler=async(q,s)=>{
  if(q.url=='/api/users')return send(s,200,{users:D.users.map(x=>({u:x.u,role:x.role}))});
  if(q.url=='/api/user'){const{u:n,p,role,del}=b;
   if(del){if(n==u.u||!D.users.some(x=>x.u==n))return send(s,400,{err:'That user cannot be removed'});D.users=D.users.filter(x=>x.u!=n);if(FACE[String(n).toLowerCase()]){delete FACE[String(n).toLowerCase()];saveFace()}Object.keys(T).forEach(t=>{if(T[t].co==CUR&&T[t].u==n)delete T[t]});AL(u.u,'USER DELETED',n);save();return send(s,200,{})}
-  if(!okName(n)||!strong(p)||!['admin','staff'].includes(role)||(n==u.u&&role!='admin'))return send(s,400,{err:'Enter a username (3-30 characters), a password of '+D.cfg.minPw+'+ characters with letters and numbers, and the role admin or staff'});
+  if(!okName(n)||!strong(p)||!['admin','staff'].includes(role)||(n==u.u&&role!='admin'))return send(s,400,{err:'Enter a username (3-30 characters), a password of '+MINPW()+'+ characters with letters and numbers, and the role admin or staff'});
   const was=D.users.find(x=>x.u==n);if(!was&&D.users.some(x=>x.u.toLowerCase()==String(n).toLowerCase()))return send(s,400,{err:'That username is already used'});
   D.users=D.users.filter(x=>x.u!=n).concat(mk(n,String(p),role,n!=u.u));Object.keys(T).forEach(t=>{if(T[t].co==CUR&&T[t].u==n&&n!=u.u)delete T[t]});AL(u.u,was?'user password/role changed':'user created',n+' role '+role);save();return send(s,200,{})}
  send(s,404,{err:'Not found'});
  }catch(e){console.error(e);send(s,500,{err:'Server error'})}
 };
-const onUp=()=>{const L=Object.values(os.networkInterfaces()).flat().filter(i=>i.family=='IPv4'&&!i.internal);
+const onUp=()=>{if(!TLS)console.log('\n*** WARNING: HTTPS is OFF. Passwords and accounting data travel unencrypted on your network. ***');if(LANONLY)console.log('Only computers on your own network can connect (internet addresses are refused).');const L=Object.values(os.networkInterfaces()).flat().filter(i=>i.family=='IPv4'&&!i.internal);
  console.log('\nMEHRA Accounting Software is running ('+SCHEME.toUpperCase()+', data in SQLite). Open one of these in a browser:');console.log('  This computer:  '+SCHEME+'://localhost:'+PORT);
  L.forEach(i=>console.log('  Other computers: '+SCHEME+'://'+i.address+':'+PORT));
  if(TLS)console.log('\nThe browser warns "not secure" until the certificate is trusted: run Trust-Certificate.bat (see certs\\mehra-cert.cer).');
  console.log('\nKeep this window open while people are working.')};
 const onErr=e=>{console.error(e.code=='EADDRINUSE'?'\nPort '+PORT+' is already in use. Is MEHRA already running?':e.message);process.exit(1)};
 if(TLS){
- const hs=https.createServer({key:TLS.key,cert:TLS.cert,minVersion:'TLSv1.2'},handler);
- const rd=http.createServer((q,s)=>{let h=String(q.headers.host||'').replace(/:\d+$/,'');if(!/^[A-Za-z0-9.-]+$/.test(h))h='localhost';s.writeHead(308,{location:'https://'+h+':'+PORT+q.url});s.end()});
+ const hs=https.createServer({key:TLS.key,cert:TLS.cert,minVersion:'TLSv1.2',maxHeaderSize:16384},handler);hs.headersTimeout=20000;hs.requestTimeout=180000;hs.keepAliveTimeout=5000;
+ const rd=http.createServer({maxHeaderSize:16384},(q,s)=>{let h=String(q.headers.host||'').replace(/:\d+$/,'');if(!/^[A-Za-z0-9.-]+$/.test(h))h='localhost';s.writeHead(308,{location:'https://'+h+':'+PORT+q.url});s.end()});
  // one port for both: a browser that asks for http:// is sent to https:// automatically
- net.createServer(sock=>{sock.setTimeout(30000,()=>sock.destroy());sock.on('error',()=>{});
-  sock.once('data',b=>{sock.setTimeout(0);sock.pause();sock.unshift(b);(b[0]==0x16?hs:rd).emit('connection',sock);process.nextTick(()=>sock.resume())})}).on('error',onErr).listen(PORT,'0.0.0.0',onUp)
-}else http.createServer(handler).on('error',onErr).listen(PORT,'0.0.0.0',onUp);
+ const NS=net.createServer(sock=>{sock.setTimeout(30000,()=>sock.destroy());sock.on('error',()=>{});
+  sock.once('data',b=>{sock.setTimeout(0);sock.pause();sock.unshift(b);(b[0]==0x16?hs:rd).emit('connection',sock);process.nextTick(()=>sock.resume())})});NS.maxConnections=800;NS.on('error',onErr).listen(PORT,'0.0.0.0',onUp)
+}else http.createServer({maxHeaderSize:16384},handler).on('error',onErr).listen(PORT,'0.0.0.0',onUp);

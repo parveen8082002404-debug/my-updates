@@ -298,7 +298,7 @@ header nav button.sub.on::before{border-left-color:var(--g2)}
 header nav button.sub kbd{font-size:10px;padding:0 5px;white-space:nowrap}
 header nav button.sub span{overflow:hidden;text-overflow:ellipsis}
 @media(max-width:900px){header nav button.sub{width:auto;margin:2px}header nav button.sub::before{display:none}}
-</style><style>/* hide the up/down arrows on number boxes - typing and auto-calculation unchanged */input[type=number]{-moz-appearance:textfield;appearance:textfield}input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}</style><script>(function(){const f=window.fetch;window.fetch=function(u,o){try{if(typeof u=='string'&&/^\/(api|brand)\//.test(u)){const co=ekCo();if(u.indexOf('/brand/')==0&&u.indexOf('co=')<0)u+=(u.indexOf('?')<0?'?':'&')+'co='+encodeURIComponent(co);o=Object.assign({},o);o.headers=Object.assign({},o.headers,{'x-co':co})}}catch(e){}return f.call(this,u,o)}})();
+</style><style>/* hide the up/down arrows on number boxes - typing and auto-calculation unchanged */input[type=number]{-moz-appearance:textfield;appearance:textfield}input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}</style><script>window.EJ=function(s){return String(s==null?"":s).replace(/[^A-Za-z0-9 _.-]/g,function(c){return "\\u"+("0000"+c.charCodeAt(0).toString(16)).slice(-4)})};</script><script>(function(){const f=window.fetch;window.fetch=function(u,o){try{if(typeof u=='string'&&/^\/(api|brand)\//.test(u)){const co=ekCo();if(u.indexOf('/brand/')==0&&u.indexOf('co=')<0)u+=(u.indexOf('?')<0?'?':'&')+'co='+encodeURIComponent(co);o=Object.assign({},o);o.headers=Object.assign({},o.headers,{'x-co':co})}}catch(e){}return f.call(this,u,o)}})();
 
 let FYSEL=localStorage.getItem('fy:'+ekCo())||'all';
 const FYC=['invoices','expenses','receipts','payments','journal','notes','maintenance','cheques','attendance','payroll','stockmoves','purchaseorders','salesorders','receiptnotes','deliverynotes','stockjournals','rejectionsin','rejectionsout','materialin','materialout'];
@@ -615,7 +615,7 @@ icon=a=>(IC.find(([k])=>a.toLowerCase().includes(k))||['','✨'])[1];
 function hero(s,d){const h=new Date().getHours(),g=h<12?'Good morning':h<18?'Good afternoon':'Good evening',u=(typeof ME!=='undefined'&&ME&&ME.u)?', '+E(ME.u):'',dt=new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
  return `<div class="hero"><img src="${LOGO}" alt=""><div class="ht"><h2>${E(s.co)}</h2><div class="sub">${g}${u} &nbsp;&middot;&nbsp; ${dt}</div></div>${d!=null?`<div class="lic"><small>Trade licence</small><b>${d<0?'Expired':d+' days'}</b><small>${d<0?'renew now':'remaining'}</small></div>`:''}</div>`}
 function foot(){const b=EKB(),sv=b.svcDash.map(x=>'<span>'+E(x)+'</span>').join('');return `<div class="dfoot"><img src="${SKY}" alt="Dubai skyline"><div class="t"><div class="co">${E(b.legal)}</div>TEL: <a href="tel:${E(b.phone.replace(/[^+0-9]/g,''))}">${E(b.phone)}</a> &nbsp;|&nbsp; <a href="mailto:${E(b.email)}">${E(b.email)}</a> &nbsp;|&nbsp; <a href="https://${E(b.web.replace(/^https?:\/\//,''))}" target="_blank" rel="noopener">${E(b.web)}</a><br>${E(b.addr)}${sv?`<div class="sv"><b>We Provide:</b> ${sv}</div>`:''}</div></div>`}
-const E=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const E=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const N=x=>(+x||0).toLocaleString('en',{minimumFractionDigits:2,maximumFractionDigits:2});
 const ymd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'),ym=()=>fyToday(ymd(new Date())).slice(0,7),today=()=>fyToday(ymd(new Date()));
 const isS=r=>String(r.type).startsWith('Sales');
@@ -1209,7 +1209,7 @@ function invChqAsk(x){const s=String(x.type).startsWith('Sales'),amt=Math.round(
  $('#dlg').innerHTML=`<form method="dialog" onsubmit="return invChqSave(event,'${x._id}')"><h3>${s?'Cheque received':'Cheque issued'}</h3><p class="m">Invoice ${E(x.no)} | ${E(x.party||'')}</p><label>Cheque no.<input name="no" required></label><label>Bank<input name="bank"></label><label>${s?'Drawer (who gave the cheque)':'Payee (who receives the cheque)'}<input name="payee" required value="${E(x.party||'')}"></label><label>Cheque date<input name="date" type="date" value="${E(x.due||today())}" required></label><label>Amount incl. VAT<input name="amt" type="number" step="any" value="${amt}" required></label><div class="a"><button type="button" onclick="chqSkip()">Skip for now</button><button class="p">Save cheque</button></div></form>`;$('#dlg').showModal()}
 async function invChqSave(e,id){e.preventDefault();const o={};new FormData(e.target).forEach((v,k)=>o[k]=v);const x=DB.invoices.find(r=>r._id==id)||{};await op('cheques','put',[{...o,type:String(x.type).startsWith('Sales')?'Received (we receive)':'Issued (we pay)',ref:x.no,status:'Pending',invId:x._id}]);$('#dlg').close();tbl();return false}
 function vchChqAsk(x){const rc=cur=='receipts';
- $('#dlg').innerHTML=`<form method="dialog" onsubmit="return vchChqSave(event,'${E(x._id)}')"><h3>${rc?'Cheque received':'Cheque issued'}</h3><p class="m">${rc?'Receipt':'Payment'} ${E(x.no)} | ${E(x.party||'')}${x.inv?' | '+(rc?'Invoice ':'Bill ')+E(x.inv):''}</p><label>Cheque no.<input name="no" required value="${E(x.ref||'')}"></label><label>Bank<input name="bank" value="${E(x.acct||'')}"></label><label>${rc?'Drawer (who gave the cheque)':'Payee (who receives the cheque)'}<input name="payee" required value="${E(x.party||'')}"></label><label>Cheque date<input name="date" type="date" value="${E(x.date||today())}" required></label><label>Amount<input name="amt" type="number" step="any" value="${S(x.amt)}" required></label><div class="a"><button type="button" onclick="chqSkip()">Skip for now</button><button class="p">Save cheque</button></div></form>`;$('#dlg').showModal()}
+ $('#dlg').innerHTML=`<form method="dialog" onsubmit="return vchChqSave(event,'${EJ(x._id)}')"><h3>${rc?'Cheque received':'Cheque issued'}</h3><p class="m">${rc?'Receipt':'Payment'} ${E(x.no)} | ${E(x.party||'')}${x.inv?' | '+(rc?'Invoice ':'Bill ')+E(x.inv):''}</p><label>Cheque no.<input name="no" required value="${E(x.ref||'')}"></label><label>Bank<input name="bank" value="${E(x.acct||'')}"></label><label>${rc?'Drawer (who gave the cheque)':'Payee (who receives the cheque)'}<input name="payee" required value="${E(x.party||'')}"></label><label>Cheque date<input name="date" type="date" value="${E(x.date||today())}" required></label><label>Amount<input name="amt" type="number" step="any" value="${S(x.amt)}" required></label><div class="a"><button type="button" onclick="chqSkip()">Skip for now</button><button class="p">Save cheque</button></div></form>`;$('#dlg').showModal()}
 async function vchChqSave(e,id){e.preventDefault();const o={};new FormData(e.target).forEach((v,k)=>o[k]=v);const col=cur,x=DB[col].find(r=>r._id==id)||{};await op('cheques','put',[{...o,type:col=='receipts'?'Received (we receive)':'Issued (we pay)',ref:x.no||'',status:'Pending',vchId:id}]);$('#dlg').close();tbl();return false}
 
 function numWords(n){n=Math.floor(n);if(n===0)return 'Zero';const a=['','One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten','Eleven','Twelve','Thirteen','Fourteen','Fifteen','Sixteen','Seventeen','Eighteen','Nineteen'],b=['','','Twenty','Thirty','Forty','Fifty','Sixty','Seventy','Eighty','Ninety'],h=x=>{let t='';if(x>=100){t+=a[Math.floor(x/100)]+' Hundred';x%=100;if(x)t+=' '}if(x>=20){t+=b[Math.floor(x/10)];x%=10;if(x)t+=' '+a[x]}else if(x)t+=a[x];return t},u=[[1e9,'Billion'],[1e6,'Million'],[1e3,'Thousand']];let o=[];u.forEach(([v,l])=>{if(n>=v){o.push(h(Math.floor(n/v))+' '+l);n%=v}});if(n)o.push(h(n));return o.join(' ')}
@@ -1339,7 +1339,7 @@ function rs(f){const r=new FileReader();r.onload=async()=>{try{const B=JSON.pars
  hkHelp=function(){const d=$('#dlg');if(d.open)d.close();const m=KS(),A=kacts(),nm=a=>(A.find(x=>x[0]==a)||[0,a])[1];
   d.innerHTML=`<form method="dialog" onsubmit="return false"><h3>Keyboard shortcuts</h3>
   <h4 style="margin:6px 0">My shortcuts</h4>
-  <div class="w"><table><tr><th>Key</th><th>What it does</th><th></th></tr>${Object.keys(m).map(c=>`<tr><td><b>${E(c)}</b></td><td>${E(nm(m[c]))}</td><td class="a"><button type="button" onclick="ksDel('${E(c)}')" aria-label="Remove">\u2715</button></td></tr>`).join('')||'<tr><td colspan="3" class="m">You have not created any shortcut yet.</td></tr>'}</table></div>
+  <div class="w"><table><tr><th>Key</th><th>What it does</th><th></th></tr>${Object.keys(m).map(c=>`<tr><td><b>${E(c)}</b></td><td>${E(nm(m[c]))}</td><td class="a"><button type="button" onclick="ksDel('${EJ(c)}')" aria-label="Remove">\u2715</button></td></tr>`).join('')||'<tr><td colspan="3" class="m">You have not created any shortcut yet.</td></tr>'}</table></div>
   <div class="card" style="margin:10px 0;gap:8px"><b>Create a shortcut</b>
    <label>Key<input id="ksk" readonly placeholder="Click here, then press your keys (for example Alt+J)" onkeydown="ksRec(event)"></label>
    <label>What it does<select id="ksa">${A.map(([v,l])=>`<option value="${E(v)}">${E(l)}</option>`).join('')}</select></label>
@@ -2750,7 +2750,7 @@ boot();
 </script><script>
 /* ===== Activity log + backup copy panel (admin only) ===== */
 (function(){
- const E=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+ const E=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const call=(u,b)=>fetch(u,{method:'POST',headers:{'x-token':TOK},body:JSON.stringify(b||{})}).then(r=>r.json());
  const btn=document.createElement('button');btn.type='button';btn.textContent='Activity & backup';
  btn.style.cssText='display:none;position:fixed;left:10px;bottom:10px;z-index:9998;padding:6px 12px;border:1px solid #c9a227;border-radius:6px;background:#111;color:#e8c55a;font:12px Arial;cursor:pointer;opacity:.9';
@@ -2872,7 +2872,7 @@ boot();
   </details>
   <p class="m">Print the test cheque on plain paper, hold it against a real cheque leaf, and move the print right / down until it lines up.</p>
   <div class="w"><table><tr><th>${allBox()}</th><th>Cheque no.</th><th>Payee</th><th>Cheque date</th><th>Bank</th><th ${R}>Amount</th><th>Status</th><th>Printed</th><th></th></tr>
-  ${L.map(c=>`<tr><td><input type="checkbox" data-sel="${E(c._id)}" ${c.printed?'':'checked'}></td><td>${E(c.no)}</td><td>${E(c.payee)}</td><td>${E(c.date)}</td><td>${E(c.bank||'')}</td><td ${R}>${N(c.amt)}</td><td>${E(c.status)}</td><td>${E(c.printed||'')}</td><td class="a"><button data-pdfd="1" onclick="BNKA.print(['${E(c._id)}'])">Print</button></td></tr>`).join('')||'<tr><td colspan="9" class="m">No cheques to show. Cheques you issue (Vouchers &gt; Cheques, or a payment / expense / bill paid by cheque) appear here.</td></tr>'}</table></div>
+  ${L.map(c=>`<tr><td><input type="checkbox" data-sel="${E(c._id)}" ${c.printed?'':'checked'}></td><td>${E(c.no)}</td><td>${E(c.payee)}</td><td>${E(c.date)}</td><td>${E(c.bank||'')}</td><td ${R}>${N(c.amt)}</td><td>${E(c.status)}</td><td>${E(c.printed||'')}</td><td class="a"><button data-pdfd="1" onclick="BNKA.print(['${EJ(c._id)}'])">Print</button></td></tr>`).join('')||'<tr><td colspan="9" class="m">No cheques to show. Cheques you issue (Vouchers &gt; Cheques, or a payment / expense / bill paid by cheque) appear here.</td></tr>'}</table></div>
   <p><button data-pdfd="1" class="p" onclick="BNKA.print()">Print selected cheques</button></p>
   <h3>Print a cheque that is not in the list</h3>
   <div class="card" style="flex-direction:row;flex-wrap:wrap;gap:12px;align-items:flex-end;margin:10px 0">
@@ -2974,7 +2974,7 @@ boot();
    <p>Amount in words: <b>${E(words(v.amt))}</b></p>${v.pay=='Cheque'?'<p><small>Cheque receipts are subject to realisation.</small></p>':''}
    <div class="sg"><span>Received by: ____________</span><span>Customer signature: ____________</span></div>`)},
   ask(title,msg,items){const d=$('#dlg');if(!d||d.open||EKPRT.quiet)return;d.classList.remove('wide');
-   d.innerHTML=`<form method="dialog" onsubmit="return false"><h3>${E(title)}</h3><p class="m">${E(msg)} Print now?</p><div class="a">${items.map(([l,fn,c,i])=>`<button type="button" class="p" onclick="EKPRT.${fn}('${c}','${E(i)}')">${l}</button>`).join('')}<button type="button" onclick="$('#dlg').close()">Close</button></div></form>`;d.showModal()}
+   d.innerHTML=`<form method="dialog" onsubmit="return false"><h3>${E(title)}</h3><p class="m">${E(msg)} Print now?</p><div class="a">${items.map(([l,fn,c,i])=>`<button type="button" class="p" onclick="EKPRT.${fn}('${c}','${EJ(i)}')">${l}</button>`).join('')}<button type="button" onclick="$('#dlg').close()">Close</button></div></form>`;d.showModal()}
  };
 
 
@@ -3159,7 +3159,7 @@ boot();
    cheques_pending:{issued:R2(chq('Issued')),received:R2(chq('Received'))},
    employees:empFacts(),
    stock:{items:items().length,value_at_cost:R2(sum(items(),it=>Math.max(0,stockOf(it))*S(it.cost))),low_stock:items().filter(it=>S(it.min)>0&&stockOf(it)<=S(it.min)).slice(0,15).map(it=>({item:it.item,stock:stockOf(it),reorder_level:S(it.min)}))},
-   automatic_findings:insights().map(i=>i.t+': '+i.d)})};
+   vat_by_quarter:(()=>{const q=d=>{d=String(d||'');return d.slice(0,4)+'-Q'+(Math.floor((+d.slice(5,7)-1)/3)+1)},o={};const add=(d,k,v)=>{if(!d||!(+v))return;const g=q(d);(o[g]=o[g]||{output_vat:0,input_vat:0})[k]+=+v};(DB.invoices||[]).forEach(v=>add(v.date,String(v.type).startsWith('Sales')?'output_vat':'input_vat',S(v.vat)));(DB.expenses||[]).forEach(e=>add(e.date,'input_vat',S(e.vat)));Object.keys(o).forEach(k=>{o[k].output_vat=R2(o[k].output_vat);o[k].input_vat=R2(o[k].input_vat);o[k].net_payable=R2(o[k].output_vat-o[k].input_vat)});return{note:'approximate, calendar quarters, from the VAT amounts on invoices and expenses; the VAT return screen is the official figure',quarters:Object.fromEntries(Object.keys(o).sort().slice(-4).map(k=>[k,o[k]]))}})(),open_invoices:op.slice(0,40).map(x=>({no:x.v.no,client:x.v.party,date:x.v.date,due:x.v.due,balance:R2(x.b)})),automatic_findings:insights().map(i=>i.t+': '+i.d)})};window.aiCtx=ctx;
  const COL={bad:'#b00020',warn:'#d98a00',good:'#2e7d32',info:'#6b6b78'},ICON={bad:'!!',warn:'!',good:'OK',info:'i'};
  window.aiPage=()=>'<div class="bar"><h2>AI analysis</h2><button onclick="print()">Print</button></div>'+
   '<div class="card"><h3>Findings from your figures</h3><p class="m">Worked out on this computer from your invoices, expenses, payroll, cheques and stock. Nothing is sent anywhere.</p>'+
@@ -4530,7 +4530,7 @@ function tagTab(o){
  X.sort((a,b)=>String(b.date).localeCompare(String(a.date)));
  return `<p class="m">Tag what is not fully deductible. The same box is on the expense, bill, maintenance and journal forms. A suggestion is only a word match and changes nothing until you accept it.</p>
  <label style="display:inline-flex;gap:8px;align-items:center"><input type="checkbox" style="width:auto" ${ONLYSUG?'checked':''} onchange="EKCT.only(this.checked)"> Show only the ${nSug} suggestion(s)</label>
- ${tb(['Date','From','Details','Treatment','Cost','Added back'],X.slice(0,500).map(l=>{const s=!l.tag&&suggest(l.desc);return [E(l.date),WHERE[l.col],E(l.desc),`<select style="width:100%;min-width:220px" onchange="EKCT.tag('${l.col}','${l.id}',this.value)">${TAGS.map(t=>`<option value="${E(t)}"${l.tag==t?' selected':''}>${E(t||'Deductible (not tagged)')}</option>`).join('')}</select>${s?`<br><button style="margin-top:4px" onclick="EKCT.tag('${l.col}','${l.id}','${E(s)}')">Suggest: ${E(s.split(' (')[0])}</button>`:''}`,l.amt,R2(l.amt*share(l.tag))]}),4)}${X.length>500?'<p class="m">First 500 lines shown.</p>':''}`}
+ ${tb(['Date','From','Details','Treatment','Cost','Added back'],X.slice(0,500).map(l=>{const s=!l.tag&&suggest(l.desc);return [E(l.date),WHERE[l.col],E(l.desc),`<select style="width:100%;min-width:220px" onchange="EKCT.tag('${l.col}','${l.id}',this.value)">${TAGS.map(t=>`<option value="${E(t)}"${l.tag==t?' selected':''}>${E(t||'Deductible (not tagged)')}</option>`).join('')}</select>${s?`<br><button style="margin-top:4px" onclick="EKCT.tag('${l.col}','${l.id}','${EJ(s)}')">Suggest: ${E(s.split(' (')[0])}</button>`:''}`,l.amt,R2(l.amt*share(l.tag))]}),4)}${X.length>500?'<p class="m">First 500 lines shown.</p>':''}`}
 
 const CATS={'Vehicles':5,'Machines':4,'Equipment':4,'Furniture & fittings':5,'Computers':3,'Land (not depreciated)':0};
 function assetTab(o){
@@ -5308,5 +5308,43 @@ window.ekExportUbl=function(){const rows=(DB.invoices||[]).filter(r=>String(r.ty
  const x=v=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;'),cur=DB.settings.cur||'AED',amt=(+r.amt||0).toFixed(2),vat=(+r.vat||0).toFixed(2),total=(+r.tot||(+amt)+(+vat)).toFixed(2),xml=`<?xml version="1.0" encoding="UTF-8"?><Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2"><cbc:CustomizationID>urn:peppol:bis:billing:3</cbc:CustomizationID><cbc:ProfileID>urn:peppol:bis:billing</cbc:ProfileID><cbc:ID>${x(r.no)}</cbc:ID><cbc:IssueDate>${x(r.date)}</cbc:IssueDate><cbc:DocumentCurrencyCode>${x(cur)}</cbc:DocumentCurrencyCode><cac:AccountingSupplierParty><cac:Party><cac:PartyName><cbc:Name>${x(DB.settings.co||'MEHRA')}</cbc:Name></cac:PartyName><cac:PartyTaxScheme><cbc:CompanyID>${x(DB.settings.trn||'')}</cbc:CompanyID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme></cac:Party></cac:AccountingSupplierParty><cac:AccountingCustomerParty><cac:Party><cac:PartyName><cbc:Name>${x(r.party)}</cbc:Name></cac:PartyName><cac:PartyTaxScheme><cbc:CompanyID>${x(r.trn||'')}</cbc:CompanyID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme></cac:Party></cac:AccountingCustomerParty><cac:TaxTotal><cbc:TaxAmount currencyID="${x(cur)}">${vat}</cbc:TaxAmount></cac:TaxTotal><cac:LegalMonetaryTotal><cbc:LineExtensionAmount currencyID="${x(cur)}">${amt}</cbc:LineExtensionAmount><cbc:TaxExclusiveAmount currencyID="${x(cur)}">${amt}</cbc:TaxExclusiveAmount><cbc:TaxInclusiveAmount currencyID="${x(cur)}">${total}</cbc:TaxInclusiveAmount><cbc:PayableAmount currencyID="${x(cur)}">${total}</cbc:PayableAmount></cac:LegalMonetaryTotal><cac:InvoiceLine><cbc:ID>1</cbc:ID><cbc:InvoicedQuantity unitCode="C62">1</cbc:InvoicedQuantity><cbc:LineExtensionAmount currencyID="${x(cur)}">${amt}</cbc:LineExtensionAmount><cac:Item><cbc:Name>${x(r.desc||'Services')}</cbc:Name></cac:Item><cac:Price><cbc:PriceAmount currencyID="${x(cur)}">${amt}</cbc:PriceAmount></cac:Price></cac:InvoiceLine></Invoice>`;
  const blob=new Blob([xml],{type:'application/xml'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=(r.no||'invoice')+'.xml';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);say('UBL XML draft exported. This is not yet an ASP submission or a UAE compliance certification.');
 };
+</script>
+<script>
+/* MEHRA AI chat assistant: floating chat box for the admin. Answers come from the same private business summary as "Ask the AI". */
+(function(){
+ var H=[],busy=false,box,btn,log,inp;
+ var css=document.createElement('style');
+ css.textContent='#aiChatBtn{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:9998;width:54px;height:54px;border-radius:50%;border:0;background:#4f46e5;color:#fff;font:700 16px system-ui,sans-serif;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.35);display:none}'+
+ '#aiChat{position:fixed;right:16px;bottom:calc(80px + env(safe-area-inset-bottom,0px));z-index:9998;width:min(380px,calc(100vw - 32px));height:min(520px,70vh);display:none;flex-direction:column;background:Canvas;color:CanvasText;border:1px solid #8886;border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.4);font:14px system-ui,sans-serif}'+
+ '#aiChat .h{display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-bottom:1px solid #8884;font-weight:700}'+
+ '#aiChat .h button{border:0;background:none;color:inherit;cursor:pointer;font-size:13px;opacity:.75}'+
+ '#aiLog{flex:1;overflow:auto;padding:10px 12px}#aiLog div.m{margin:6px 0;padding:8px 10px;border-radius:10px;white-space:pre-wrap;word-wrap:break-word;max-width:92%}'+
+ '#aiLog .u{background:#4f46e5;color:#fff;margin-left:auto}#aiLog .a{background:#8882}'+
+ '#aiLog .chips button{margin:3px 4px 0 0;padding:5px 9px;border-radius:14px;border:1px solid #8886;background:none;color:inherit;cursor:pointer;font-size:12.5px}'+
+ '#aiChat form{display:flex;gap:6px;padding:8px;border-top:1px solid #8884}#aiChat input{flex:1;padding:9px;border-radius:8px;border:1px solid #8886;background:Field;color:FieldText;font:inherit}'+
+ '#aiChat form button{padding:0 14px;border:0;border-radius:8px;background:#4f46e5;color:#fff;font-weight:700;cursor:pointer}';
+ document.head.appendChild(css);
+ btn=document.createElement('button');btn.id='aiChatBtn';btn.type='button';btn.textContent='AI';btn.title='Ask the AI about your business';btn.setAttribute('aria-label','Open AI assistant');
+ box=document.createElement('div');box.id='aiChat';box.setAttribute('role','dialog');box.setAttribute('aria-label','AI assistant');
+ box.innerHTML='<div class="h"><span>AI assistant</span><span><button type="button" id="aiClr">Clear</button> <button type="button" id="aiX" aria-label="Close">\u2715</button></span></div><div id="aiLog"></div><form id="aiF"><input id="aiI" autocomplete="off" maxlength="500" placeholder="Ask about sales, VAT, who owes you..."><button>Send</button></form>';
+ document.body.appendChild(btn);document.body.appendChild(box);
+ log=box.querySelector('#aiLog');inp=box.querySelector('#aiI');
+ function add(t,c){var d=document.createElement('div');d.className='m '+c;d.textContent=t;log.appendChild(d);log.scrollTop=log.scrollHeight;return d}
+ function chips(){var d=document.createElement('div');d.className='chips';['Who owes me money and how late?','What is my VAT position this quarter?','How were sales last month vs the month before?','Any unusual expenses?'].forEach(function(q){var b=document.createElement('button');b.type='button';b.textContent=q;b.onclick=function(){send(q)};d.appendChild(b)});log.appendChild(d)}
+ function reset(){H=[];log.textContent='';add('Hi! Ask me anything about your own figures. I only know the summary of your sales, expenses, payroll, receivables, cheques, stock and approximate VAT. I can be wrong, so check important numbers on the real screens.','a');chips()}
+ async function send(q){q=String(q||'').trim();if(!q||busy)return;
+  try{if(!sessionStorage.getItem('aiok')){if(!await cfm('To answer, a summary of your business figures (monthly totals, client names, stock levels) will be given to the AI. With an Ollama model on this PC it stays on this computer; with an Ollama cloud model or an Anthropic key it leaves this computer. Continue?'))return;sessionStorage.setItem('aiok','1')}}catch(e){}
+  busy=true;inp.value='';add(q,'u');var w=add('Thinking...','a'),r;
+  try{r=await api('/api/ai',{question:q,context:window.aiCtx?window.aiCtx():'{}',history:H.slice(-8)})}catch(e){r={err:'Could not reach the server.'}}
+  busy=false;if(!r){w.textContent='No answer.';return}
+  var t=r.nokey?'The free AI is not running on this computer. Run Setup-Free-AI.bat once, or open Ollama from the Start menu.':(r.err?('Problem: '+r.err):(r.answer||'No answer came back.'));
+  w.textContent=t;log.scrollTop=log.scrollHeight;if(!r.err&&!r.nokey){H.push({role:'user',content:q},{role:'assistant',content:t.slice(0,2000)})}}
+ btn.onclick=function(){box.style.display=box.style.display=='flex'?'none':'flex';if(box.style.display=='flex')inp.focus()};
+ box.querySelector('#aiX').onclick=function(){box.style.display='none'};box.querySelector('#aiClr').onclick=reset;
+ box.querySelector('#aiF').onsubmit=function(e){e.preventDefault();send(inp.value)};
+ document.addEventListener('keydown',function(e){if(e.key=='Escape')box.style.display='none'});
+ reset();
+ setInterval(function(){var on=false;try{on=!!TOK&&ME&&ME.role=='admin'&&!ME.must}catch(e){}btn.style.display=on?'block':'none';if(!on)box.style.display='none'},1000);
+})();
 </script>
 </body></html>
