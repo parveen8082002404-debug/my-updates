@@ -5520,4 +5520,71 @@ window.ekExportUbl=function(){const rows=(DB.invoices||[]).filter(r=>String(r.ty
   return lu.call(this,(window.__updMsg&&(!m||/session has ended/i.test(m)))?window.__updMsg:m)};
 })();
 </script>
+<style>
+/* MEHRA Assistant: the warning bar above every page is moved into the Assistant panel */
+#al{display:none!important}
+#asB{position:fixed;right:16px;bottom:16px;z-index:9000;display:none;align-items:center;gap:6px;padding:10px 16px;border:0;border-radius:24px;background:var(--g);color:#111;font:600 14px "Segoe UI",Tahoma,Arial,sans-serif;cursor:pointer;box-shadow:0 4px 16px rgba(0,0,0,.3)}
+#asB i{font-style:normal;background:#b00020;color:#fff;border-radius:10px;padding:1px 7px;font-size:12px}
+#asP{position:fixed;top:0;right:0;bottom:0;width:min(420px,100vw);z-index:9001;display:none;flex-direction:column;background:var(--c);color:var(--t);border-left:2px solid var(--g);box-shadow:-6px 0 24px rgba(0,0,0,.3)}
+#asP.on{display:flex}
+#asP .h{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--b);font-weight:700;font-size:16px}
+#asP .h button{padding:2px 10px}
+#asP .bd{overflow:auto;padding:12px 16px 24px}
+#asP h4{margin:16px 0 8px;color:var(--g);font-size:13px;text-transform:uppercase;letter-spacing:.04em}
+#asP .it{border:1px solid var(--b);border-left:4px solid #e0a800;border-radius:8px;padding:9px 12px;margin:0 0 8px;line-height:1.5}
+#asP .ok{border-left-color:#2e7d32}
+#asP .gd{border:1px solid var(--b);border-radius:8px;padding:9px 12px;margin:0 0 8px}
+#asP .gd b{display:block}#asP .gd span{color:var(--m);font-size:13px}
+#asP button{padding:3px 10px;margin:6px 6px 0 0;cursor:pointer}
+@media print{#asB,#asP{display:none!important}}
+</style>
+<script>
+(function(){
+ try{localStorage.removeItem('hidewarn:'+ekCo())}catch(e){}
+ const GUIDE=[
+  ['Create a sales invoice','Open Invoices, press Add, fill in the client and amount, then save. Print it from the row.','invoices'],
+  ['Record money received','Open Receipts and press Add to record a payment from a client.','receipts'],
+  ['Record an expense or a payment','Use Expenses for bills and Payments for money paid out.','expenses'],
+  ['Pending cheques','Open Cheques. When a cheque clears, press Mark cleared on its row.','cheques'],
+  ['Staff salary','Open Payroll to prepare the month, then print the voucher from the row.','payroll'],
+  ['VAT return','Check the company TRN and VAT % in Configuration first, then open VAT return.','vatret'],
+  ['Company settings','Configuration holds the company name, TRN, VAT %, PDF options and other settings.','set'],
+  ['Need more help?','The Help page explains every part of the program.','helpx']];
+ const $a=id=>document.getElementById(id);
+ const E=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+ function items(){
+  const src=$a('al'),t=document.createElement('div');t.innerHTML=src?src.innerHTML:'';
+  t.querySelectorAll('[onclick*="wnSet"]').forEach(e=>{const p=e.closest('div');(p&&p!==t?p:e).remove()});
+  const out=[];let c=document.createElement('div');
+  const push=()=>{if(c.textContent.trim())out.push(c.innerHTML);c=document.createElement('div')};
+  [...t.childNodes].forEach(n=>{if(n.nodeName=='BR')push();else if(n.nodeName=='DIV'){push();c.appendChild(n.cloneNode(true));push()}else c.appendChild(n.cloneNode(true))});
+  push();return out}
+ const B=document.createElement('button');B.id='asB';B.type='button';B.title='Assistant: reminders, warnings and guide';
+ const P=document.createElement('div');P.id='asP';
+ document.body.appendChild(B);document.body.appendChild(P);
+ function build(){
+  const L=items();
+  P.innerHTML='<div class="h"><span>🧭 Assistant</span><button type="button" id="asX">✕ Close</button></div><div class="bd">'
+   +'<h4>Needs your attention</h4>'
+   +(L.length?L.map(h=>'<div class="it">'+h+'</div>').join(''):'<div class="it ok">All clear. Nothing needs your attention right now.</div>')
+   +'<button type="button" id="asA">📊 Open business analysis</button>'
+   +'<h4>Guide: what do you want to do?</h4>'
+   +GUIDE.map((g,i)=>'<div class="gd"><b>'+E(g[0])+'</b><span>'+E(g[1])+'</span><br><button type="button" data-g="'+i+'">Open</button></div>').join('')+'</div>';
+  $a('asX').onclick=close;$a('asA').onclick=()=>{close();try{show('aiana')}catch(e){}};
+  P.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{close();try{show(GUIDE[+b.dataset.g][2])}catch(e){}});
+  P.querySelectorAll('.it button').forEach(b=>b.addEventListener('click',()=>setTimeout(close,0)))}
+ function open(){build();P.classList.add('on')}
+ function close(){P.classList.remove('on')}
+ function sync(){
+  let on=false;try{on=!!(TOK&&DB)}catch(e){}
+  B.style.display=on?'flex':'none';if(!on){close();return}
+  const n=items().length;B.innerHTML='🧭 Assistant'+(n?' <i>'+n+'</i>':'');
+  if(P.classList.contains('on'))build()}
+ B.onclick=()=>P.classList.contains('on')?close():open();
+ document.addEventListener('keydown',e=>{if(e.key=='Escape')close()});
+ document.addEventListener('mousedown',e=>{if(P.classList.contains('on')&&!P.contains(e.target)&&e.target!==B&&!B.contains(e.target))close()});
+ const al=$a('al');if(al)new MutationObserver(sync).observe(al,{childList:true,subtree:true,characterData:true});
+ setInterval(sync,1500);sync();
+})();
+</script>
 </body></html>
