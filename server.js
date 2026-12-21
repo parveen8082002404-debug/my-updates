@@ -19,7 +19,7 @@ async function cloudAI(system,user,json){
   return{err:j.err||('Cloud AI error '+r.code)}}
  catch(e){return{err:'Could not reach the cloud AI: '+e.message}}}
 
-const COLS=['employees','payroll','invoices','maintenance','expenses','clients','jobs','attendance','inventory','documents','quality','cheques','notes','suppliers','receipts','payments','journal','ledgers','stockgroups','units','godowns','pricelists','stockmoves','purchaseorders','salesorders','receiptnotes','deliverynotes','stockjournals','physicalstock','rejectionsin','rejectionsout','stockcategories','materialin','materialout','quotations','recurring','budgets','costcentres','bankstatements'];
+const COLS=['employees','payroll','invoices','maintenance','expenses','clients','jobs','attendance','inventory','documents','quality','cheques','notes','suppliers','receipts','payments','journal','ledgers','stockgroups','units','godowns','pricelists','stockmoves','purchaseorders','salesorders','receiptnotes','deliverynotes','stockjournals','physicalstock','rejectionsin','rejectionsout','stockcategories','materialin','materialout','quotations','recurring','budgets','costcentres','bankstatements','tl_orders','tl_meas','sl_appts','sl_pkgs','gr_jobs','ln_orders','cl_visits','ph_meds','rn_units','rn_leases','ct_projects','ct_bills','sc_students','sc_fees','fac_boms','fac_logs','fac_machines','fac_orders','fac_qc','fac_waste','rst_menu','rst_orders','rst_posts','rst_resv','rst_tables'];
 const ADMC=['payroll','cheques','receipts','payments','journal','ledgers'];
 const hash=(p,s)=>crypto.scryptSync(p,s,32).toString('hex');   // legacy hash (still accepted so nobody is locked out; upgraded at next sign-in)
 const SCP={N:32768,r:8,p:1,maxmem:96*1024*1024};
@@ -236,9 +236,18 @@ const gateReq=(q,s)=>{for(const k in SECH)s.setHeader(k,SECH[k]);if(TLS&&HSTS)s.
  if(!hostOk(q.headers.host)){note('refused unknown host name "'+String(q.headers.host).slice(0,80)+'" from '+ip+'. If you use a real domain name for MEHRA, add it to allowed-hosts.txt (one name per line).');return no(421,'Unknown host name')}
  if(q.method!='GET'&&q.method!='HEAD'&&q.headers.origin!==undefined){let ok=false;try{ok=new URL(q.headers.origin).host==q.headers.host}catch(e){}if(!ok){note('refused a cross-site request from origin '+String(q.headers.origin).slice(0,80));return no(403,'Forbidden')}}   // another website cannot make a signed-in browser act here
  return false};
+/* ---- Country: every country is its own complete program (countries/MEHRA-XX.html). UAE is MEHRA-Accounting.html, unchanged. The choice is stored per company. ---- */
+const CCODES=['AE','IN','SA','OM','BH','KW','QA'];
+const rdAny=n=>{for(const d of ['','countries']){try{return fs.readFileSync(path.join(DIR,d,n),'utf8')}catch(e){}}return null};
+const pageFor=()=>{let c='AE';try{c=kvGet('country')||'AE'}catch(e){}if(!CCODES.includes(c))c='AE';let h=null;
+ if(c!='AE'){h=rdAny('MEHRA-'+c+'.html');if(h===null)c='AE'}
+ if(h===null)h=fs.readFileSync(APP,'utf8');
+ const sw=rdAny('country-switch.js')||'';
+ if(sw){const i=h.lastIndexOf('</body>'),tag='<script id="mehra-country-switch">window.MEHRA_COUNTRY="'+c+'";\n'+sw+'\n</script>';h=i>=0?h.slice(0,i)+tag+h.slice(i):h+tag}
+ return h};
 const handler=async(q,s)=>{
  try{if(gateReq(q,s))return;selCo(q);
- if(q.method=='GET'&&(q.url=='/'||q.url=='/index.html')){s.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'});return s.end(fs.readFileSync(APP))}
+ if(q.method=='GET'&&(q.url=='/'||q.url=='/index.html')){s.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'});return s.end(pageFor())}
  CURIP=clientIp(q);const P=q.url.split('?')[0];
  if(q.method=='GET'&&TLS&&P=='/mehra-cert.cer'){try{const d=fs.readFileSync(path.join(CERTD,'mehra-cert.cer'));s.writeHead(200,{'content-type':'application/x-x509-ca-cert','content-disposition':'attachment; filename="mehra-cert.cer"'});return s.end(d)}catch(e){s.writeHead(404);return s.end()}}
  if(q.method=='GET'&&P=='/brand/logo'){try{const d=fs.readFileSync(path.join(BRD,'logo.png'));s.writeHead(200,{'content-type':'image/png','cache-control':'no-cache','x-content-type-options':'nosniff'});return s.end(d)}catch(e){s.writeHead(404);return s.end()}}
@@ -273,6 +282,8 @@ const handler=async(q,s)=>{
  if(q.url=='/api/logout'){delete T[q.headers['x-token']];return send(s,200,{})}
  const u=who(q);if(!u)return send(s,401,{err:'Please sign in'});
  const adm=u.role=='admin';
+ if(q.url=='/api/country'){if(!adm)return send(s,403,{err:'Only an administrator can change the country'});const cc=String(b.c||'');if(!CCODES.includes(cc))return send(s,400,{err:'Unknown country'});
+  db.prepare('INSERT INTO kv(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v').run('country',JSON.stringify(cc));AL(u.u,'country changed','to '+cc);return send(s,200,{c:cc})}
  if(u.must&&!['/api/db','/api/account','/api/logout','/api/ping'].includes(q.url))return send(s,403,{err:'Please choose a new password first'});
  if(q.url=='/api/ping')return send(s,200,{});
  if(q.url=='/api/companies'){

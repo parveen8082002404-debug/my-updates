@@ -831,7 +831,7 @@ async function addUser(){const u=await prm('Username');if(!u)return;const p=awai
 async function delUser(){const u=await prm('Username to remove');if(!u)return;const j=await api('/api/user',{u,del:true});if(j.err)await say(j.err);loadUsers()}
 const S=x=>+x||0;
 function mdays(m){const v=+DB.settings.div;if(v>0)return v;m=String(m||ym());return new Date(+m.slice(0,4),+m.slice(5,7),0).getDate()}
-function bizOf(){const v=String((DB&&DB.settings||{}).biz||'').toLowerCase();return v.startsWith('supermarket')?'retail':v.startsWith('trading')?'trading':v.startsWith('factory')?'factory':v.startsWith('services')?'services':'general'}
+function bizOf(){const v=String((DB&&DB.settings||{}).biz||'').toLowerCase();return v.startsWith('supermarket')?'retail':v.startsWith('trading')?'trading':v.startsWith('factory')?'factory':v.startsWith('restaurant')?'restaurant':v.startsWith('services')?'services':'general'}
 function bizSvc(){return bizOf()=='services'}
 function applyBiz(){const sv=bizSvc();if(M.clients){M.clients.t=sv?'Clients & contracts':'Customers';M.clients.f.forEach(a=>{if(['svc','val','staff','start','end','sup'].includes(a[0])){if(sv)delete a.h;else a.h=1}})}
 if(M.invoices)M.invoices.f.forEach(a=>{if(['gross','absd','absrate','absamt','absn'].includes(a[0])){if(sv)delete a.h;else a.h=1}if(a[0]=='amt')a[1]=sv?'Amount after absent days (excl. VAT)':'Amount (excl. VAT)'});
@@ -972,7 +972,7 @@ function tbal(){
  return `<div class="bar"><h2>Trial balance</h2><label style="margin:0">At the end of <input type="date" value="${t}" onchange="RP.t=this.value;render()"></label><button onclick="show('ledgers')">+ Make ledger</button><button onclick="print()">Print</button></div>
  <div class="bs-title"><span>Trial Balance</span></div><p class="bs-co"><b>${E(s.co)}</b> &nbsp; At the end of : ${E(t)}</p>
  <div class="w"><table class="bst tbt"><tr class="bs-h"><th>P A R T I C U L A R S</th><th ${R}>D E B I T ( ${E(s.cur)} )</th><th ${R}>C R E D I T ( ${E(s.cur)} )</th></tr>${rows}<tr class="bs-t"><td>Grand total</td><td ${R}>${N(tdr)}</td><td ${R}>${N(tcr)}</td></tr></table></div>
- <p class="m">Ledgers are grouped as in the Balance sheet. Sales, purchases and expenses are not kept as separate ledgers here, so the Profit &amp; Loss line balances the trial balance.</p>`}
+ <p class="m">Ledgers are grouped as in the Balance sheet. Sales and purchases are kept as separate ledgers under Sales Accounts and Purchase Accounts. The Profit &amp; Loss line is the balancing figure for everything else.</p>`}
 const HK=[['F1','Change current date'],['Alt + F1','Date range (From - To) for every list and report'],['F5','New payment (money out)'],['F6','New receipt (money in)'],['F7','New journal entry'],['F8','New sales invoice'],['F9','New purchase bill (from provider)'],['Ctrl + L','Search any ledger and see its statement'],['Alt + B','Balance sheet'],['Alt + T','Trial balance'],['Alt + S','Configuration'],['Arrow keys','Scroll the page: left / right / up / down (when you are not typing in a box)'],['Esc','Close the open window']];
 function hkHelp(){const d=$('#dlg');if(d.open)d.close();d.innerHTML=`<form method="dialog" onsubmit="return false"><h3>Keyboard shortcuts</h3><div class="w"><table>${HK.map(([k,l])=>`<tr><td><b>${k}</b></td><td>${l}</td></tr>`).join('')}</table></div><p class="m">F5 no longer reloads the page here. Use Ctrl+R to reload.</p><div class="a"><button type="button" onclick="dlg.close()">Close</button></div></form>`;d.showModal()}
 /* More than one voucher on screen: a second voucher opens in its own movable box (a small copy of the app showing only the form), the open form becomes movable too, and each box saves on its own */
@@ -1314,7 +1314,7 @@ function edit(i,pre){
  const inp=f=>{const[k,l,t,o]=f,v=E(r[k]);
   if(['receipts','payments','expenses','maintenance','payroll'].includes(cur)&&k=='acct'){const L=(DB.ledgers||[]).filter(x=>x.grp=='Bank Accounts').map(x=>x.name);if(r[k]&&!L.includes(r[k]))L.unshift(r[k]);return `<select name="acct"><option value="">-- none (cash / not a bank entry) --</option>${L.map(x=>`<option ${x==r[k]?'selected':''}>${E(x)}</option>`).join('')}</select>`}
   if((cur=='receipts'||cur=='payments')&&k=='bdate')return `<input name="bdate" type="date" value="${v}">`;
-  if(cur=='ledgers'&&k=='grp'){const og=(lb,a)=>`<optgroup label="${lb}">${a.map(x=>`<option ${x==r[k]?'selected':''}>${E(x)}</option>`).join('')}</optgroup>`;return `<select name="grp" onchange="ledGrp(this)">${og('LIABILITIES',BSL)}${og('ASSETS',BSA)}</select>`}
+  if(cur=='ledgers'&&k=='grp'){const og=(lb,a)=>`<optgroup label="${lb}">${a.map(x=>`<option ${x==r[k]?'selected':''}>${E(x)}</option>`).join('')}</optgroup>`;return `<select name="grp" onchange="ledGrp(this)">${og('LIABILITIES',BSL)}${og('ASSETS',BSA)}${og('INCOME & EXPENSE (profit & loss)',window.PLX||[])}</select>`}
   if((cur=='receipts'||cur=='payments')&&k=='party'){const L=sg(k,r).slice();if(r[k]&&!L.includes(r[k]))L.unshift(r[k]);return `<select name="party" onchange="payParty(this)"><option value="">${cur=='receipts'?'-- choose client or ledger --':'-- choose supplier or ledger --'}</option>${L.map(x=>`<option ${x==r[k]?'selected':''}>${E(x)}</option>`).join('')}</select>`}
   if(t=='sel'||t=='emp'){const op1=t=='emp'?DB.employees.map(e=>e.name):cur=='employees'&&k=='card'?payCats():((k=='pay'||(cur=='invoices'&&k=='status'))&&ME.role!='admin'?o.filter(x=>x!='Cheque'):o);const op=(k=='svc'||k=='card')&&t!='emp'&&r[k]&&!op1.includes(r[k])?[r[k]].concat(op1):op1;return `<select name="${k}"${cur=='invoices'&&k=='type'?' onchange="invType(this)"':cur=='payroll'&&k=='emp'?' onchange="payEmp(this)"':cur=='employees'&&(k=='card'||k=='live')?' onchange="empAuto(this)"':''}>${op.map(x=>`<option ${x==r[k]?'selected':''}>${E(x)}</option>`).join('')}</select>`}
   if(t=='area')return `<textarea name="${k}">${v}</textarea>`;
@@ -1422,16 +1422,18 @@ function rs(f){const r=new FileReader();r.onload=async()=>{try{const B=JSON.pars
  const GROUPS=[
   ['Gateway',[['dash','Dashboard']]],
   ['Masters',[['clients'],['suppliers'],['employees'],['ledgers','','Ctrl+C'],['jobs']]],
-  ['Vouchers',[['payments','','F5'],['receipts','','F6'],['journal','','F7'],['invoices','','F8'],['notes'],['cheques'],['expenses'],['aient','AI Entry']]],
+  ['Vouchers',[['payments','','F5'],['receipts','','F6'],['journal','','F7'],['invoices','','F8'],['v_sale','Sales voucher (item / accounting)'],['v_purch','Purchase voucher (item / accounting)'],['notes'],['cheques'],['expenses'],['aient','AI Entry']]],
   ['Inventory',[['inventory','Stock items'],['stockgroups'],['stockcategories'],['units'],['godowns'],['pricelists'],['purchaseorders','Purchase Order'],['salesorders','Sales Order'],['receiptnotes','Receipt Note'],['deliverynotes','Delivery Note'],['stockjournals','Stock Journal'],['physicalstock','Physical Stock'],['rejectionsin','Rejections In'],['rejectionsout','Rejections Out'],['materialin','Material In'],['materialout','Material Out'],['stockmoves'],['stocksum','Stock summary'],['stkrep','Inventory reports'],['barlab','Barcode labels & scan']]],
+  ['Factory',[['fac_setup','Factory setup'],['fac_dash','Factory dashboard'],['fac_boms_s','Bill of materials'],['fac_orders_s','Production orders'],['fac_mrp','Material requirement'],['fac_logs','Daily production log'],['fac_machines','Machines'],['fac_qc','Quality inspections'],['fac_waste','Scrap & wastage'],['fac_rep','Production & costing report']]],
+  ['Restaurant',[['rst_pos','New order (POS)'],['rst_floor','Tables / floor view'],['rst_kds','Kitchen display'],['rst_orders_s','Orders & bills'],['rst_resv','Reservations'],['rst_menu_s','Menu & recipes'],['rst_tables','Table setup'],['rst_rep','Restaurant reports'],['rst_day','Post day to accounts'],['rst_setup','Restaurant setup']]],
   ['Payroll & staff',[['attendance'],['payroll'],['wps','WPS salary sheet']]],
   ['Operations',[['maintenance'],['documents'],['quality']]],
-  ['Reports',[['rep','Profit & Loss','Alt+P'],['parties','Client / supplier','Ctrl+L'],['bs','Balance sheet','Alt+B'],['tb','Trial balance','Alt+T'],['daybook','Day book'],['vatret','VAT return'],['vatled','VAT ledgers'],['collect','Collections & reminders'],['einv','E-invoice check'],['audit','Audit log'],['aiana','AI analysis'],['cashflow','Cash flow statement'],['bankstatements','Bank statement import'],['budgets','Budgets'],['costcentres','Cost centres'],['quotations','Quotations'],['recurring','Recurring invoices']]],
+  ['Reports',[['rep','Profit & Loss','Alt+P'],['reg','Sales & purchase register'],['parties','Client / supplier','Ctrl+L'],['bs','Balance sheet','Alt+B'],['tb','Trial balance','Alt+T'],['daybook','Day book'],['vatret','VAT return'],['vatled','VAT ledgers'],['collect','Collections & reminders'],['einv','E-invoice check'],['audit','Audit log'],['aiana','AI analysis'],['cashflow','Cash flow statement'],['bankstatements','Bank statement import'],['budgets','Budgets'],['costcentres','Cost centres'],['quotations','Quotations'],['recurring','Recurring invoices']]],
   ['Banking',[['chqprint','Cheque printing'],['brs','Bank reconciliation','Alt+R'],['dslip','Deposit slip'],['padv','Payment advice']]],
   ['Settings',[['set','Configuration','Alt+S'],['helpx','Help & support'],['aihelp','Turn on AI'],['@acct','My account'],['@help','Shortcuts'],['@out','Sign out']]]
  ];
- const ADM=['cashflow','bankstatements','budgets','costcentres','quotations','recurring','vatret','vatled','collect','einv','audit','aiana','payroll','wps','cheques','receipts','payments','journal','ledgers','bs','tb','daybook','brs','bank','chqprint','dslip','padv','feat','rep','set'];
- const vis=(items,adm)=>items.filter(([k])=>(adm||!ADM.includes(k))&&(k!='brs'||FT('banking'))&&((k!='@acct'&&k!='@out')||SRV));
+ const ADM=['reg','fac_setup','fac_rep','rst_rep','rst_day','rst_setup','cashflow','bankstatements','budgets','costcentres','quotations','recurring','vatret','vatled','collect','einv','audit','aiana','payroll','wps','cheques','receipts','payments','journal','ledgers','bs','tb','daybook','brs','bank','chqprint','dslip','padv','feat','rep','set'];
+ const vis=(items,adm)=>items.filter(([k])=>(adm||!ADM.includes(k))&&(!/^fac_/.test(k)||bizOf()=='factory')&&(!/^rst_/.test(k)||bizOf()=='restaurant')&&(k!='brs'||FT('banking'))&&((k!='@acct'&&k!='@out')||SRV));
  const ACT={'@acct':'acct()','@help':'hkHelp()','@out':'logout()'};
  const NO=window.NAVOPEN={};
  const openOnly=g=>GROUPS.forEach(([n])=>{NO[n]=n==g});
@@ -1440,7 +1442,7 @@ function rs(f){const r=new FileReader();r.onload=async()=>{try{const B=JSON.pars
   const adm=ME.role=='admin';
   $('#nav').innerHTML=GROUPS.map(([g,items],gi)=>{
    const v=vis(items,adm);if(!v.length)return '';
-   const op=isOpen(g,v,gi),ic={Gateway:'\u{1F3E0}',Masters:'\u{1F4DA}',Inventory:'\u{1F4E6}',Vouchers:'\u{1F9FE}','Payroll & staff':'\u{1F477}',Operations:'\u{1F6E0}\uFE0F',Reports:'\u{1F4CA}',Banking:'\u{1F3E6}',Settings:'\u2699\uFE0F'}[g]||'\u25AB',hd=`<button type="button" class="ng ngh${op?' open':''}${v.some(([k])=>k==cur)?' has':''}" data-pdfd="1" data-k="grp:${gi}" onclick="navGroup(${gi})"><span class="gi">${ic}</span><span class="gt">${E(g)}</span><i></i></button>`;
+   const op=isOpen(g,v,gi),ic={Gateway:'\u{1F3E0}',Masters:'\u{1F4DA}',Inventory:'\u{1F4E6}',Factory:'\u{1F3ED}',Restaurant:'\u{1F37D}\uFE0F',Vouchers:'\u{1F9FE}','Payroll & staff':'\u{1F477}',Operations:'\u{1F6E0}\uFE0F',Reports:'\u{1F4CA}',Banking:'\u{1F3E6}',Settings:'\u2699\uFE0F'}[g]||'\u25AB',hd=`<button type="button" class="ng ngh${op?' open':''}${v.some(([k])=>k==cur)?' has':''}" data-pdfd="1" data-k="grp:${gi}" onclick="navGroup(${gi})"><span class="gi">${ic}</span><span class="gt">${E(g)}</span><i></i></button>`;
    return hd+v.map(([k,l,h])=>`<button data-pdfd="1" class="sub${op?'':' hid'}" ${k[0]=='@'?'':`data-k="${k}" `}onclick="${ACT[k]||`show('${k}')`}"><span>${k=='@out'?'Sign out ('+E(ME.u)+')':(l||(M[k]||{}).t||k)}</span>${h?`<kbd>${h}</kbd>`:''}</button>`).join('')}).join('');
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.k==cur));
   const co=document.querySelector('#hco b');if(co)co.textContent=(DB&&DB.settings&&DB.settings.co)||'MEHRA Accounting Software';
@@ -1666,7 +1668,7 @@ function rs(f){const r=new FileReader();r.onload=async()=>{try{const B=JSON.pars
   const f=$('#dlg').querySelector('[name="'+field+'"]');if(!f)return;
   let d=$('#dlg2');if(!d){d=document.createElement('dialog');d.id='dlg2';document.body.appendChild(d)}
   const og=(lb,a)=>`<optgroup label="${lb}">${a.map(x=>`<option ${x=='Other Current Assets'?'selected':''}>${E(x)}</option>`).join('')}</optgroup>`;
-  d.innerHTML=`<form method="dialog" onsubmit="return false"><h3>Ledger creation</h3><label>Ledger name<input name="name" value="${E(pre||'')}" autocomplete="off"></label><label>Phone<input name="phone"></label><label>Email<input name="email"></label><label>VAT TRN<input name="trn"></label><label>Address<input name="addr"></label><label>Emirate<select name="emirate"><option></option>${['Abu Dhabi','Dubai','Sharjah','Ajman','Umm Al Quwain','Ras Al Khaimah','Fujairah'].map(x=>`<option>${x}</option>`).join('')}</select></label><label>Under group<select name="grp" onchange="ledGrp(this)">${og('LIABILITIES',BSL)}${og('ASSETS',BSA)}</select></label><label>Opening balance<input name="ob" type="number" step="any" value="0"></label><label>Opening balance is<select name="obt"><option>Dr</option><option>Cr</option></select></label><label>Payment terms<input name="terms"></label><label>Notes<input name="note"></label><div class="a"><button type="button" onclick="dlg2.close()">Cancel</button><button type="button" class="p" id="ledOk">Create ledger</button></div></form>`;
+  d.innerHTML=`<form method="dialog" onsubmit="return false"><h3>Ledger creation</h3><label>Ledger name<input name="name" value="${E(pre||'')}" autocomplete="off"></label><label>Phone<input name="phone"></label><label>Email<input name="email"></label><label>VAT TRN<input name="trn"></label><label>Address<input name="addr"></label><label>Emirate<select name="emirate"><option></option>${['Abu Dhabi','Dubai','Sharjah','Ajman','Umm Al Quwain','Ras Al Khaimah','Fujairah'].map(x=>`<option>${x}</option>`).join('')}</select></label><label>Under group<select name="grp" onchange="ledGrp(this)">${og('LIABILITIES',BSL)}${og('ASSETS',BSA)}${og('INCOME & EXPENSE (profit & loss)',window.PLX||[])}</select></label><label>Opening balance<input name="ob" type="number" step="any" value="0"></label><label>Opening balance is<select name="obt"><option>Dr</option><option>Cr</option></select></label><label>Payment terms<input name="terms"></label><label>Notes<input name="note"></label><div class="a"><button type="button" onclick="dlg2.close()">Cancel</button><button type="button" class="p" id="ledOk">Create ledger</button></div></form>`;
   d.showModal();const fm=d.querySelector('form');ledGrp(fm.grp);fm.name.focus();
   const save=async()=>{const n=fm.name.value.trim();
    if(!n){await say('Enter a ledger name.');return}
@@ -2174,7 +2176,7 @@ ${s.bank?`<div data-pa="bk" class="bk" style="${rl('bk','margin:9mm 0 0 14.6mm;f
    +sec('Identity')+`<div class="fg">${fld('co','Company name')}${fld('coFoot','Legal name (printed in document footers)')}${fld('lic','Trade licence no.')}${fld('licExp','Trade licence expiry',{type:'date'})}${fld('trn','VAT TRN (15 digits)',{chg:1,hint:'Printed on tax invoices. Only a VAT-registered business may charge VAT.'})}</div>`
    +sec('Contact')+`<div class="fg">${fld('phone','Phone (invoice header)')}${fld('phone2','Phone (document footer)')}${fld('email','Email')}${fld('web','Website')}${fld('pobox','P.O. Box')}</div>`
    +sec('Address')+`<div class="fg">${fld('addr','Address (vouchers, receipts)',{full:1})}${fld('addr1','Full address (tax invoices, dashboard footer)',{full:1})}</div>`
-   +sec('Business type')+`<div class="fg"><label class="full">Type of business<select data-k="biz" onchange="cfgIn(this);cfgSave()">${['General (all businesses)','Services (contracts, jobs, absent days)','Supermarket / Retail','Trading / Wholesale','Factory / Manufacturing'].map(x=>`<option ${String(val('biz')||'General (all businesses)')==x?'selected':''}>${x}</option>`).join('')}</select><span class="hint">General, Retail, Trading and Factory are plain accounting: customers, suppliers, stock items, barcodes, batches, godowns, stock journals, VAT and reports. Choose Services only if you invoice monthly contracts with staff, jobs and absent-day deductions. Your data is never deleted.</span></label></div>`
+   +sec('Business type')+`<div class="fg"><label class="full">Type of business<select data-k="biz" onchange="cfgIn(this);cfgSave()">${['General (all businesses)','Services (contracts, jobs, absent days)','Supermarket / Retail','Trading / Wholesale','Factory / Manufacturing','Restaurant / Cafe','Tailor / Boutique','Salon / Spa','Workshop / Garage','Laundry / Dry cleaning','Clinic / Pharmacy','Rental / Real estate','Contracting / Projects','School / Training centre'].map(x=>`<option ${String(val('biz')||'General (all businesses)')==x?'selected':''}>${x}</option>`).join('')}</select><span class="hint">General, Retail, Trading and Factory are plain accounting: customers, suppliers, stock items, barcodes, batches, godowns, stock journals, VAT and reports. Factory adds production orders, BOM, costing and machines; Restaurant adds POS orders, tables, kitchen display, menu and recipes. Choose Services only if you invoice monthly contracts with staff, jobs and absent-day deductions. Your data is never deleted.</span></label></div>`
    +sec('Products & services')+`<div class="fg">${fld('services','Products / services shown on the dashboard banner',{full:1,hint:'Separate with commas. Leave empty to show nothing.'})}${fld('svcPrint','Products / services line printed on invoices',{full:1,hint:'Printed after “We Provide:”. Leave empty to print nothing.'})}</div>`,
 
   brand:()=>{const st=CF.stage,show=st||LOGO;
@@ -5586,5 +5588,1001 @@ window.ekExportUbl=function(){const rows=(DB.invoices||[]).filter(r=>String(r.ty
  const al=$a('al');if(al)new MutationObserver(sync).observe(al,{childList:true,subtree:true,characterData:true});
  setInterval(sync,1500);sync();
 })();
+</script>
+<script id="mehra-bizpack">
+/* =====================================================================================
+   MEHRA BUSINESS PACK  (added module - nothing in the existing screens or settings was changed)
+   1) Factory / Manufacturing suite   (shown only when Configuration > Business type = Factory / Manufacturing)
+   2) Restaurant / Cafe suite         (shown only when Configuration > Business type = Restaurant / Cafe)
+   3) Item-wise / Accounting-wise Sales and Purchase vouchers + register (always available)
+   ===================================================================================== */
+(function(){
+if(window.MBP)return;
+const MBP=window.MBP={};
+const n=x=>{x=+x;return isFinite(x)?x:0},R2=x=>Math.round(n(x)*100)/100,lc=x=>String(x||'').trim().toLowerCase();
+const e=s=>E(s),f2=x=>N(x),pad=(x,l)=>String(x).padStart(l||2,'0');
+const rows=c=>(DB&&DB[c])||[];
+const cs=()=>(DB&&DB.settings&&DB.settings.cur)||'AED';
+const sv=(k,d)=>{const v=((DB&&DB.settings)||{})['f_'+k];return v===undefined||v===null||v===''?d:v};
+const on=(k,d)=>{const v=sv(k,d?1:0);return !(v===false||v===0||v==='0'||v==='false')};
+const JP=s=>{try{const o=typeof s=='string'?JSON.parse(s||'[]'):s;return Array.isArray(o)?o:[]}catch(x){return[]}};
+const td=()=>today();
+const nowT=()=>{const d=new Date();return pad(d.getHours())+':'+pad(d.getMinutes())};
+const dmy=d=>{const m=String(d||'').match(/^(\d{4})-(\d\d)-(\d\d)/);return m?m[3]+'-'+m[2]+'-'+m[1]:String(d||'')};
+const ymOf=d=>String(d||'').slice(0,7);
+const nextNo=(col,pre,fld)=>{fld=fld||'no';let mx=0;rows(col).forEach(r=>{const m=String(r[fld]||'').match(/(\d+)\s*$/);if(m)mx=Math.max(mx,+m[1])});return pre+'-'+pad(mx+1,4)};
+const item=name=>window.EK&&EK.item?EK.item(name):(rows('inventory').find(x=>lc(x.item)==lc(name)));
+const stockItems=()=>rows('inventory').filter(x=>x.kind!='Service'&&String(x.item||'').trim());
+const costOf=name=>{const it=item(name);return it?n(it.cost):0};
+const isAdm=()=>!window.ME||ME.role=='admin';
+Object.assign(MBP,{n,R2,lc,e,rows,sv,on,JP,td,nowT,dmy,nextNo,item,costOf,pad,cs,isAdm});
+
+/* ---------- styles ---------- */
+(function(){const s=document.createElement('style');s.id='mbp-css';s.textContent=`
+.mbp h2{margin:0 0 4px}.mbp .sub{color:var(--m);margin:0 0 12px}
+.mbp-k{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px;margin:10px 0 14px}
+.mbp-k>div{background:var(--c);border:1px solid var(--b);border-radius:10px;padding:10px 12px;text-align:left}
+.mbp-k b{display:block;font-size:22px;line-height:1.2}.mbp-k small{color:var(--m)}
+.mbp-k .bad b{color:#c0392b}.mbp-k .good b{color:#1e8e4e}.mbp-k .warn b{color:#b26a00}
+.mbp .tabs{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px}.mbp .tabs button.on{background:var(--g);color:#000;border-color:var(--g);font-weight:600}
+.mbp .pill{display:inline-block;padding:1px 8px;border-radius:99px;font-size:12px;border:1px solid var(--b);background:var(--bg)}
+.mbp .pill.g{background:#e3f4ea;color:#14663a;border-color:#b7dfc6}.mbp .pill.r{background:#fbe4e1;color:#9a2a1e;border-color:#efbab4}
+.mbp .pill.y{background:#fff1d6;color:#8a5a00;border-color:#f0d9a2}.mbp .pill.b{background:#e3edfb;color:#1f4c93;border-color:#b9cdee}
+body.dark .mbp .pill.g,[data-theme=dark] .mbp .pill.g{background:#173a27;color:#9be2b9;border-color:#2c6b4a}
+.mbp td.a button,.mbp td.a .btn{margin-left:3px;padding:3px 8px;font-size:12.5px}
+.mbp-f{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:0 14px}
+.mbp-f label{display:flex;flex-direction:column;font-size:13px;gap:2px;margin:5px 0}.mbp-f label.full{grid-column:1/-1}
+.mbp-lt{width:100%;border-collapse:collapse;margin-top:6px}.mbp-lt th{text-align:left;font-size:12.5px;padding:3px 4px}.mbp-lt td{padding:2px;border:0}
+.mbp-lt input,.mbp-lt select{width:100%;box-sizing:border-box}.mbp-lt .ro{background:var(--bg);color:var(--m)}
+.mbp-foot{margin-top:8px;padding:8px 10px;border:1px dashed var(--b);border-radius:8px;display:flex;flex-wrap:wrap;gap:6px 22px;font-size:13.5px}
+.mbp-step{display:flex;gap:12px;align-items:flex-start;padding:10px 12px;border:1px solid var(--b);border-radius:10px;margin:8px 0;background:var(--c)}
+.mbp-step .no{width:28px;height:28px;border-radius:50%;background:var(--g);color:#000;font-weight:700;display:flex;align-items:center;justify-content:center;flex:none}
+.mbp-step.done .no{background:#1e8e4e;color:#fff}.mbp-step .bd{flex:1}.mbp-step .bd small{display:block;color:var(--m)}
+.mbp-step .ac{display:flex;gap:6px;flex-wrap:wrap}
+.mbp-bar{height:10px;background:var(--bg);border-radius:6px;overflow:hidden;min-width:80px}.mbp-bar i{display:block;height:100%;background:var(--g)}
+/* ---------- restaurant POS ---------- */
+.pos{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(330px,1fr);gap:12px;align-items:start}
+@media(max-width:900px){.pos{grid-template-columns:1fr}}
+.pos .menu{background:var(--c);border:1px solid var(--b);border-radius:10px;padding:10px}
+.pos .cats{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.pos .cats button.on{background:var(--g);color:#000;border-color:var(--g);font-weight:600}
+.pos .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;max-height:62vh;overflow:auto;padding:2px}
+.pos .tile{border:1px solid var(--b);border-radius:10px;background:var(--bg);padding:9px 8px;text-align:left;cursor:pointer;min-height:70px;display:flex;flex-direction:column;justify-content:space-between;color:var(--t)}
+.pos .tile:hover{border-color:var(--g);box-shadow:0 0 0 2px rgba(184,146,47,.25)}.pos .tile b{font-size:13.5px;line-height:1.25}.pos .tile span{color:var(--m);font-size:12.5px}
+.pos .tile.off{opacity:.45;text-decoration:line-through}
+.pos .tick{background:var(--c);border:1px solid var(--b);border-radius:10px;padding:10px;position:sticky;top:8px}
+.pos .seg{display:flex;gap:4px;flex-wrap:wrap}.pos .seg button.on{background:var(--g);color:#000;border-color:var(--g);font-weight:600}
+.pos .tick label{display:flex;flex-direction:column;font-size:12.5px;gap:2px;margin:4px 0}.pos .two{display:grid;grid-template-columns:1fr 1fr;gap:0 8px}
+.pos .ln{display:grid;grid-template-columns:1fr auto auto;gap:6px;align-items:center;padding:6px 0;border-bottom:1px solid var(--b)}
+.pos .ln small{color:var(--m)}.pos .qty{display:flex;align-items:center;gap:4px}.pos .qty button{min-width:30px;padding:2px 8px}
+.pos .tot{margin-top:8px;font-size:14px}.pos .tot div{display:flex;justify-content:space-between;padding:2px 0}.pos .tot .gt{font-size:20px;font-weight:700;border-top:2px solid var(--g);margin-top:4px;padding-top:6px}
+.pos .acts{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:10px}.pos .acts .p{grid-column:1/-1;font-size:16px;padding:12px}
+.mbp-floor{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:10px 0}
+.mbp-tbl{border:2px solid var(--b);border-radius:12px;padding:10px;background:var(--c);cursor:pointer;min-height:92px;text-align:left;color:var(--t)}
+.mbp-tbl b{font-size:16px}.mbp-tbl small{display:block;color:var(--m)}
+.mbp-tbl.free{border-color:#2c9a5a}.mbp-tbl.occ{border-color:#d0463a;background:rgba(208,70,58,.08)}.mbp-tbl.bill{border-color:#d08a1a;background:rgba(208,138,26,.1)}.mbp-tbl.res{border-color:#3b6fc4;background:rgba(59,111,196,.08)}
+.mbp-kds{display:grid;grid-template-columns:repeat(3,minmax(240px,1fr));gap:12px;align-items:start}
+@media(max-width:900px){.mbp-kds{grid-template-columns:1fr}}
+.mbp-kds h3{margin:0 0 6px}.mbp-tk{border:2px solid var(--b);border-radius:10px;padding:8px 10px;margin-bottom:10px;background:var(--c)}
+.mbp-tk.late{border-color:#d0463a}.mbp-tk.mid{border-color:#d08a1a}.mbp-tk ul{margin:6px 0;padding-left:18px}.mbp-tk li{margin:2px 0}.mbp-tk li small{color:var(--m)}
+.mbp-tk .hd{display:flex;justify-content:space-between;gap:6px}
+`;document.head.appendChild(s)})();
+
+/* ---------- dialog helpers (use the same #dlg box as the rest of the program) ---------- */
+let _h=null;
+function dOpen(html,wide){const d=$('#dlg');if(d.open)d.close();d.innerHTML=html;d.style.width=wide?'min('+wide+'px,96vw)':'';
+ if(_h)d.removeEventListener('close',_h);_h=function(){if(d.open)return;d.style.width='';d.removeEventListener('close',_h);_h=null};d.addEventListener('close',_h);d.showModal();return d}
+function dClose(){const d=$('#dlg');if(d&&d.open)d.close()}
+Object.assign(MBP,{dOpen,dClose});
+
+/* A form with header fields and an optional table of lines.
+   o: {title, wide, rec, head:[{k,l,t,o,list,full,ro,ph,blank}], lists:{id:[...]}, cols:[{k,l,t,w,o,list,ro,f,re}], rows:[...], add:'+ Add line',
+       actions:[{id,l}], on(st,info,api), foot(st)->html, btns:[{l,v,cls}], validate(st,v)->msg }
+   Resolves {v,head,rows} or null (cancelled). */
+function formDlg(o){return new Promise(res=>{
+ const st={head:Object.assign({},o.rec||{}),rows:(o.rows||[]).map(r=>({...r}))};let done=false;
+ const hin=h=>{const v=st.head[h.k]==null?'':st.head[h.k],a=`data-h="${h.k}"${h.ro?' readonly class="ro"':''}${h.ph?` placeholder="${e(h.ph)}"`:''}`;
+  if(h.t=='sel'){const op=(typeof h.o=='function'?h.o(st):h.o||[]).slice();if(v!==''&&!op.includes(v))op.unshift(v);return `<select data-h="${h.k}">${h.blank?'<option value=""></option>':''}${op.map(x=>`<option ${x==v?'selected':''}>${e(x)}</option>`).join('')}</select>`}
+  if(h.t=='area')return `<textarea ${a} rows="2">${e(v)}</textarea>`;
+  return `<input ${a} type="${h.t=='num'?'number" step="any':(h.t||'text')}" value="${e(v)}"${h.list?` list="mbl_${h.list}" autocomplete="off"`:''}>`};
+ const lin=(c,r,j)=>{const v=c.f?c.f(r,st):r[c.k];
+  if(c.t=='calc')return `<input class="ro" readonly tabindex="-1" data-c="${c.k}" data-j="${j}" value="${e(v==null?'':v)}">`;
+  if(c.t=='sel'){const op=(c.o||[]).slice();if(v&&!op.includes(v))op.unshift(v);return `<select data-k="${c.k}" data-j="${j}">${op.map(x=>`<option ${x==v?'selected':''}>${e(x)}</option>`).join('')}</select>`}
+  return `<input data-k="${c.k}" data-j="${j}" type="${c.t=='num'?'number" step="any':'text'}" value="${e(v==null?'':v)}"${c.list?` list="mbl_${c.list}" autocomplete="off"`:''}${c.ph?` placeholder="${e(c.ph)}"`:''}>`};
+ const drawLines=()=>{const b=d.querySelector('#mbLines');if(!b||!o.cols)return;
+  b.innerHTML=`<table class="mbp-lt"><tr>${o.cols.map(c=>`<th style="${c.w?'width:'+c.w:''}">${e(c.l)}</th>`).join('')}<th style="width:28px"></th></tr>${st.rows.map((r,j)=>`<tr>${o.cols.map(c=>`<td>${lin(c,r,j)}</td>`).join('')}<td><button type="button" data-rm="${j}" aria-label="Remove line">\u2715</button></td></tr>`).join('')}</table>${o.noadd?'':`<button type="button" id="mbAdd" style="margin-top:6px">${e(o.add||'+ Add line')}</button>`}`;
+  const ad=b.querySelector('#mbAdd');if(ad)ad.onclick=()=>{st.rows.push({});drawLines();upd();const x=b.querySelector('tr:last-child input');if(x)x.focus()};
+  b.querySelectorAll('[data-rm]').forEach(x=>x.onclick=()=>{st.rows.splice(+x.dataset.rm,1);drawLines();upd();o.on&&o.on(st,{k:'*'},api)})};
+ const upd=()=>{if(o.cols)d.querySelectorAll('[data-c]').forEach(x=>{const c=o.cols.find(z=>z.k==x.dataset.c),r=st.rows[+x.dataset.j];if(c&&r){const v=c.f(r,st);x.value=v==null?'':v}});
+  const ft=d.querySelector('#mbFoot');if(ft&&o.foot)ft.innerHTML=o.foot(st)};
+ const api={st,draw:()=>{drawLines();upd()},upd,close:v=>{if(done)return;done=true;dClose();res(v)},
+  setHead:(k,v)=>{st.head[k]=v;const x=d.querySelector(`[data-h="${k}"]`);if(x)x.value=v==null?'':v}};
+ const d=dOpen(`<form method="dialog" onsubmit="return false"><h3>${e(o.title)}</h3>${o.sub?`<p class="m" style="margin:0 0 6px">${o.sub}</p>`:''}
+  ${Object.keys(o.lists||{}).map(id=>`<datalist id="mbl_${id}">${o.lists[id].map(x=>`<option value="${e(x)}">`).join('')}</datalist>`).join('')}
+  <div class="mbp-f">${(o.head||[]).map(h=>`<label class="${h.full?'full':''}">${e(h.l)}${hin(h)}</label>`).join('')}</div>
+  ${(o.actions||[]).length?`<div style="margin:6px 0">${o.actions.map(a=>`<button type="button" data-act="${a.id}">${e(a.l)}</button>`).join(' ')}</div>`:''}
+  ${o.cols?'<div class="w" id="mbLines"></div>':''}${o.foot?'<div class="mbp-foot" id="mbFoot"></div>':''}
+  <div class="a">${(o.btns||[{l:'Save',v:'save',cls:'p'}]).map(b=>`<button type="button" data-v="${b.v}" class="${b.cls||''}">${e(b.l)}</button>`).join('')}<button type="button" data-v="">Cancel</button></div></form>`,o.wide||820);
+ const hand=ev=>{const t=ev.target;let info=null;
+  if(t.dataset&&t.dataset.h){st.head[t.dataset.h]=t.value;info={k:t.dataset.h,head:1}}
+  else if(t.dataset&&t.dataset.k){const r=st.rows[+t.dataset.j];if(r){r[t.dataset.k]=t.value;info={k:t.dataset.k,j:+t.dataset.j}}}
+  if(!info)return;const c=o.cols&&info.j!=null?o.cols.find(z=>z.k==info.k):null;
+  if(o.on)o.on(st,info,api,ev.type);
+  if(ev.type=='change'&&c&&c.re){api.draw()}else upd()};
+ d.addEventListener('input',hand);d.addEventListener('change',hand);
+ d.addEventListener('close',()=>{if(!d.open&&!done){done=true;res(null)}});
+ d.querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>o.act&&o.act(b.dataset.act,st,api));
+ d.querySelectorAll('[data-v]').forEach(b=>b.onclick=async()=>{const v=b.dataset.v;if(!v){api.close(null);return}
+  if(o.validate){const m=await o.validate(st,v);if(m){await say(m);return}}api.close({v,head:st.head,rows:st.rows})});
+ drawLines();upd();if(o.after)o.after(st,api);
+})}
+MBP.formDlg=formDlg;
+
+/* ---------- printing ---------- */
+function printWin(title,html,css){const w=window.open('','_blank');if(!w){say('Your browser blocked the print window. Please allow pop-ups for this page and try again.');return}
+ w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>'+e(title)+'</title><style>'+(css||'')+'</style></head><body>'+html+'<script>onload=function(){setTimeout(function(){print()},300)}<\/script></body></html>');w.document.close()}
+MBP.printWin=printWin;
+const A4CSS='@page{size:A4;margin:12mm}body{font:12px/1.35 Arial,sans-serif;color:#111;margin:0}h2{margin:0 0 2px;font-size:18px}h3{margin:10px 0 3px;font-size:14px}table{border-collapse:collapse;width:100%;margin:4px 0}th,td{border:1px solid #888;padding:3px 6px;text-align:left}th{background:#eee}td.r,th.r{text-align:right}.m{color:#555}.sig{display:flex;gap:30px;margin-top:34px}.sig div{flex:1;border-top:1px solid #333;padding-top:3px;text-align:center}';
+const RCCSS='@page{size:80mm auto;margin:3mm}body{font:12px/1.3 "Courier New",monospace;width:74mm;margin:0 auto;color:#000}h2{margin:0;text-align:center;font-size:16px}.c{text-align:center}table{width:100%;border-collapse:collapse}td{padding:1px 0;vertical-align:top}td.r{text-align:right}hr{border:0;border-top:1px dashed #000;margin:5px 0}.big{font-size:15px;font-weight:bold}';
+Object.assign(MBP,{A4CSS,RCCSS});
+const coHead=()=>{const s=DB.settings||{};return `<h2>${e(s.co||'Company')}</h2><div class="m">${e(s.addr1||s.addr||'')}${s.phone?' | '+e(s.phone):''}${s.trn?' | TRN '+e(s.trn):''}</div>`};
+MBP.coHead=coHead;
+
+/* ---------- download a table as CSV ---------- */
+function csvOut(name,head,data){const q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"',t=[head.map(q).join(',')].concat(data.map(r=>r.map(q).join(','))).join('\r\n');
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+t],{type:'text/csv'}));a.download=name+'.csv';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
+MBP.csvOut=csvOut;
+
+/* ---------- stock helpers: write / replace the stock lines of one voucher ---------- */
+async function setMoves(vchId,vchCol,list){const old=(DB.stockmoves||[]).filter(m=>m.vchId==vchId).map(m=>m._id);
+ if(old.length)await op('stockmoves','del',old);
+ if(list.length)await op('stockmoves','put',list.map(m=>({...m,vchId,vchCol})))}
+/* take qty of an item from a godown; batch items are taken oldest-expiry first */
+function allocate(it,gd,qty){const out=[];if(!(qty>0))return out;
+ if(it.batch=='Yes'&&window.EK&&EK.batches){let left=qty;EK.batches(it.item,gd).forEach(b=>{if(left<=0)return;const t=Math.min(left,b.qty);if(t>0){out.push({batch:b.batch,mfg:b.mfg||'',exp:b.exp||'',qty:R2(t)});left=R2(left-t)}});
+  if(left>0)out.push({batch:'',mfg:'',exp:'',qty:R2(left)});return out}
+ out.push({batch:'',mfg:'',exp:'',qty:R2(qty)});return out}
+Object.assign(MBP,{setMoves,allocate});
+
+/* ---------- screens registry + hooks ---------- */
+const SCREENS=MBP.screens={},ADMONLY=new Set(['fac_setup','fac_rep','rst_rep','rst_day','rst_setup','reg']);
+MBP.admOnly=ADMONLY;
+const _render=render;
+render=function(){const s=SCREENS[cur];
+ if(!s)return _render.apply(this,arguments);
+ document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.k==cur));
+ try{$('#al').innerHTML=remind()}catch(x){}
+ const v=$('#v');
+ if(ADMONLY.has(cur)&&!isAdm()){v.innerHTML='<div class="mbp"><h2>Admin only</h2><p class="sub">Ask an administrator to open this screen.</p></div>';return}
+ try{v.innerHTML='<div class="mbp">'+s.html()+'</div>';if(s.init)s.init(v)}catch(err){console.error(err);v.innerHTML='<div class="mbp"><h2>Something went wrong</h2><p class="m">'+e(err.message)+'</p></div>'}};
+MBP.go=(k)=>{show(k)};
+MBP.redraw=()=>{if(SCREENS[cur])render()};
+/* when one of these vouchers is deleted, its stock lines go with it */
+const MV={};MBP.voucherCols=MV;
+const _op=op;
+op=async function(col,kind,data){
+ if(MV[col]&&kind=='del'){const ids=new Set(data),old=(DB.stockmoves||[]).filter(m=>m.vchId&&ids.has(m.vchId)).map(m=>m._id);if(old.length)await _op('stockmoves','del',old)}
+ const r=await _op.apply(this,arguments);
+ if(r!==false&&MBP.afterOp)try{await MBP.afterOp(col,kind,data)}catch(x){console.error(x)}
+ return r};
+/* extra stock movement types */
+{const t=(M.stockmoves.f.find(a=>a[0]=='type')||[])[3];if(t)['Consumed','Produced','Wastage','Restaurant sale'].forEach(x=>{if(!t.includes(x))t.push(x)})}
+})();
+
+/* ---------------------------------- FACTORY / MANUFACTURING ---------------------------------- */
+(function(){
+const {n,R2,lc,e,rows,JP,td,dmy,nextNo,item,costOf,pad,formDlg,setMoves,allocate,printWin,csvOut,screens,sv,on,A4CSS,coHead}=MBP;
+const f2=N,cs=()=>DB.settings.cur||'AED',r3=x=>Math.round(n(x)*1000)/1000;
+const clean=a=>a.filter(Boolean);
+
+/* ---- collections ---- */
+M.fac_machines={t:'Machines',warn:r=>r.status=='Breakdown'||(r.next&&daysTo(r.next)<=7),f:[['code','Machine code'],['name','Machine / work centre'],['type','Type','sel',['Cutting','Moulding / press','Mixing','Packing','Assembly','Oven / heating','Printing','CNC / lathe','Other']],['site','Section / location'],['cap','Capacity per hour','num'],['capu','Capacity unit'],['costhr','Running cost per hour','num'],['status','Status','sel',['Running','Idle','Under maintenance','Breakdown']],['inst','Installed on','date'],['last','Last service','date'],['next','Next service due','date'],['notes','Notes','area']]};
+M.fac_logs={t:'Daily production log',sum:'out',u:'units',f:[['date','Date','date'],['shift','Shift','sel',['Morning','Afternoon','Night','General']],['machine','Machine'],['product','Product'],['order','Production order no.'],['plan','Planned qty','num'],['out','Good output','num'],['rej','Rejected qty','num'],['down','Downtime (minutes)','num'],['reason','Downtime reason'],['ops','Operators (count)','num'],['sup','Supervisor'],['notes','Notes']]};
+M.fac_qc={t:'Quality inspections',warn:r=>r.result=='Fail'||r.result=='Hold',f:[['date','Date','date'],['order','Production order no.'],['product','Product'],['batch','Batch no.'],['sample','Sample size','num'],['passed','Passed','num'],['failed','Failed','num'],['result','Result','sel',['Pass','Fail','Hold','Rework']],['by','Inspector'],['defect','Defect found'],['action','Corrective action']]};
+const wasteCost=r=>n(r.qty)*costOf(r.item);
+M.fac_waste={t:'Scrap & wastage',cl:'Cost of wastage',calc:wasteCost,f:[['date','Date','date'],['item','Item (stock item)'],['qty','Quantity','num'],['godown','Godown'],['reason','Reason','sel',['Cutting loss','Machine fault','Spoiled / expired','Spillage','Quality reject','Operator error','Other']],['order','Production order no.'],['deduct','Deduct from stock','sel',['Yes','No']],['notes','Notes']]};
+M.fac_boms={t:'Bills of materials',f:[['code','BOM code'],['product','Product']]};
+M.fac_orders={t:'Production orders',f:[['no','Order no.'],['product','Product']]};
+MBP.voucherCols.fac_orders=1;MBP.voucherCols.fac_waste=1;
+
+/* wastage entries move stock too */
+const prevAfter=MBP.afterOp;
+MBP.afterOp=async function(col,kind,data){
+ if(col=='fac_waste'&&kind=='put'){for(const r of data){const w=rows('fac_waste').find(x=>x._id==r._id)||r;
+   const it=item(w.item),dg=EK.defGd(),gd=w.godown||(it&&it.godown)||dg;
+   const mv=w.deduct!='No'&&it&&it.kind!='Service'&&n(w.qty)>0?allocate(it,gd,n(w.qty)).map(a=>({date:w.date||td(),type:'Wastage',item:it.item,godown:gd,batch:a.batch,mfg:a.mfg,exp:a.exp,qty:-a.qty,ref:w.order||'',note:'Scrap / wastage: '+(w.reason||'')})):[];
+   await clearMoves(w._id);if(mv.length)await op('stockmoves','put',mv.map(m=>({...m,vchId:w._id,vchCol:'fac_waste'})))}}
+ if(prevAfter)return prevAfter(col,kind,data)};
+async function clearMoves(id){const old=(DB.stockmoves||[]).filter(m=>m.vchId==id).map(m=>m._id);if(old.length)await op('stockmoves','del',old)}
+
+const stockIn=(name,gd)=>{const it=item(name);if(!it||it.kind=='Service')return 0;const dg=EK.defGd(),k=lc(name);let t=0;if((it.godown||dg)==gd)t+=n(it.qty);rows('stockmoves').forEach(m=>{if(lc(m.item)==k&&(m.godown||dg)==gd)t+=n(m.qty)});return R2(t)};
+const stockAll=name=>{const it=item(name);if(!it||it.kind=='Service')return 0;return R2(EK.stockOf(it))};
+
+/* ---- bill of materials ---- */
+const bomRows=b=>JP(b.lines).filter(l=>l.item);
+const bomCost=b=>{let mat=0;bomRows(b).forEach(l=>{mat+=n(l.qty)*(1+n(l.waste)/100)*costOf(l.item)});mat=R2(mat*(1+n(b.scrap)/100));
+ const lab=n(b.labour),oh=n(b.overhead),tot=R2(mat+lab+oh),q=n(b.outqty)||1,pu=R2(tot/q),it=item(b.product),price=it?n(it.price):0;
+ return{mat,lab,oh,tot,pu,price,mg:price>0?R2((price-pu)/price*100):0}};
+const bomFor=(code,product)=>rows('fac_boms').find(b=>code&&lc(b.code)==lc(code))||rows('fac_boms').find(b=>b.active!='No'&&lc(b.product)==lc(product));
+async function bomEdit(id,copy){
+ const old=id?rows('fac_boms').find(x=>x._id==id):null;
+ const rec=old?{...old}:{code:nextNo('fac_boms','BOM'),outqty:1,active:'Yes',scrap:0,labour:0,overhead:0};
+ if(copy){delete rec._id;rec.code=nextNo('fac_boms','BOM')}
+ const its=stockItems().map(x=>x.item);
+ const r=await formDlg({title:(old&&!copy?'Edit':'New')+' bill of materials (BOM / recipe)',wide:920,rec,
+  sub:'List every raw material needed to make the output quantity below. Costs come from the Stock items master.',
+  head:[{k:'code',l:'BOM code'},{k:'product',l:'Finished product (stock item)',list:'it'},{k:'outqty',l:'Output quantity per batch',t:'num'},{k:'unit',l:'Unit',ro:1},{k:'scrap',l:'Extra material loss % (process scrap)',t:'num'},{k:'labour',l:'Labour cost per batch',t:'num'},{k:'overhead',l:'Overhead / power per batch',t:'num'},{k:'active',l:'Active',t:'sel',o:['Yes','No']},{k:'notes',l:'Process steps / notes',t:'area',full:1}],
+  lists:{it:its},
+  cols:[{k:'item',l:'Raw material / component',list:'it',w:'36%',re:1},{k:'qty',l:'Qty per batch',t:'num',w:'14%'},{k:'waste',l:'Wastage %',t:'num',w:'11%'},{k:'u',l:'Unit',t:'calc',w:'9%',f:r=>(item(r.item)||{}).unit||''},{k:'cost',l:'Unit cost',t:'calc',w:'13%',f:r=>f2(costOf(r.item))},{k:'val',l:'Line cost',t:'calc',w:'14%',f:r=>f2(n(r.qty)*(1+n(r.waste)/100)*costOf(r.item))}],
+  rows:JP(rec.lines).length?JP(rec.lines):[{},{}],
+  foot:st=>{const c=bomCost({...st.head,lines:JSON.stringify(st.rows)});return `<span>Materials <b>${f2(c.mat)}</b></span><span>Labour <b>${f2(c.lab)}</b></span><span>Overhead <b>${f2(c.oh)}</b></span><span>Batch cost <b>${f2(c.tot)}</b></span><span>Cost per unit <b>${f2(c.pu)}</b></span>${c.price?`<span>Selling price <b>${f2(c.price)}</b></span><span>Margin <b>${c.mg}%</b></span>`:''}`},
+  on:(st,i,api)=>{if(i.k=='product'){const it=item(st.head.product);if(it)api.setHead('unit',it.unit||'')}},
+  validate:async st=>{if(!String(st.head.product||'').trim())return 'Choose the finished product.';if(!item(st.head.product))return 'The product "'+st.head.product+'" is not in Stock items. Add it there first (Inventory > Stock items, type Finished goods).';
+   if(!(n(st.head.outqty)>0))return 'Output quantity must be more than zero.';if(!st.rows.some(x=>x.item&&n(x.qty)>0))return 'Add at least one raw material with a quantity.';
+   const bad=st.rows.find(x=>x.item&&!item(x.item));if(bad)return '"'+bad.item+'" is not in Stock items.';
+   if(rows('fac_boms').some(b=>b._id!=st.head._id&&lc(b.code)==lc(st.head.code)))return 'BOM code '+st.head.code+' is already used.';return ''}});
+ if(!r)return;
+ await op('fac_boms','put',[{...rec,...r.head,unit:(item(r.head.product)||{}).unit||r.head.unit||'',lines:JSON.stringify(r.rows.filter(x=>x.item&&n(x.qty)>0))}]);
+ MBP.redraw()}
+function bomPrint(id){const b=rows('fac_boms').find(x=>x._id==id);if(!b)return;const c=bomCost(b);
+ printWin('BOM '+b.code,coHead()+`<h3>BILL OF MATERIALS - ${e(b.code)}</h3><p><b>${e(b.product)}</b> | output ${f2(b.outqty)} ${e(b.unit||'')} per batch</p><table><tr><th>#</th><th>Material</th><th class="r">Qty</th><th class="r">Wastage %</th><th>Unit</th><th class="r">Unit cost</th><th class="r">Cost</th></tr>${bomRows(b).map((l,i)=>`<tr><td>${i+1}</td><td>${e(l.item)}</td><td class="r">${f2(l.qty)}</td><td class="r">${f2(l.waste)}</td><td>${e((item(l.item)||{}).unit||'')}</td><td class="r">${f2(costOf(l.item))}</td><td class="r">${f2(n(l.qty)*(1+n(l.waste)/100)*costOf(l.item))}</td></tr>`).join('')}</table><p>Materials ${f2(c.mat)} | Labour ${f2(c.lab)} | Overhead ${f2(c.oh)} | <b>Batch cost ${f2(c.tot)}</b> | <b>Cost per unit ${f2(c.pu)}</b></p>${b.notes?`<p class="m">${e(b.notes)}</p>`:''}`,A4CSS)}
+
+/* ---- production orders ---- */
+const OST=['Planned','Released','In progress','Completed','Cancelled'];
+const pill=s=>`<span class="pill ${({Planned:'b',Released:'y','In progress':'y',Completed:'g',Cancelled:'r'})[s]||''}">${e(s)}</span>`;
+const ordLines=o=>JP(o.lines).filter(l=>l.item);
+const lineQty=l=>(l.used!==undefined&&l.used!==''&&l.used!==null)?n(l.used):n(l.req);
+const ordMat=o=>R2(ordLines(o).reduce((a,l)=>a+lineQty(l)*costOf(l.item),0));
+const shortOf=o=>{const gd=o.gdRM||EK.defGd(),out=[];ordLines(o).forEach(l=>{const it=item(l.item);if(!it||it.kind=='Service')return;const need=lineQty(l),have=stockIn(l.item,gd);if(need>have+1e-9)out.push({item:l.item,need:r3(need),have:r3(have),short:r3(need-have)})});return out};
+function loadFromBom(o){const b=bomFor(o.bom,o.product);if(!b)return null;const q=n(o.qty),k=q/(n(b.outqty)||1),sc=1+n(b.scrap)/100;
+ return{bom:b,rows:bomRows(b).map(l=>{const r=r3(n(l.qty)*(1+n(l.waste)/100)*sc*k);return{item:l.item,req:r,used:r}})}}
+const gdList=()=>EK.godowns();
+async function ordEdit(id){
+ const old=id?rows('fac_orders').find(x=>x._id==id):null;
+ if(old&&old.status=='Completed'){await say('A completed order cannot be edited. Use Reopen first if a correction is needed.');return}
+ const rec=old?{...old}:{no:nextNo('fac_orders','PRD'),date:td(),status:'Planned',priority:'Normal',qty:'',gdRM:gdList()[0],gdFG:gdList()[0],shift:'General'};
+ const r=await formDlg({title:(old?'Edit':'New')+' production order',wide:980,rec,
+  head:[{k:'no',l:'Order no.'},{k:'date',l:'Order date',t:'date'},{k:'product',l:'Product to make',list:'it'},{k:'bom',l:'BOM code',list:'bm'},{k:'qty',l:'Planned quantity',t:'num'},{k:'due',l:'Due date',t:'date'},{k:'priority',l:'Priority',t:'sel',o:['Normal','Urgent','Low']},{k:'machine',l:'Machine / work centre',list:'mc'},{k:'shift',l:'Shift',t:'sel',o:['General','Morning','Afternoon','Night']},{k:'sup',l:'Supervisor'},{k:'mhrs',l:'Planned machine hours',t:'num'},{k:'gdRM',l:'Take materials from godown',t:'sel',o:gdList()},{k:'gdFG',l:'Put finished goods in godown',t:'sel',o:gdList()},{k:'note',l:'Notes',full:1}],
+  lists:{it:stockItems().map(x=>x.item),bm:rows('fac_boms').filter(b=>b.active!='No').map(b=>b.code),mc:rows('fac_machines').map(x=>x.name).filter(Boolean)},
+  actions:[{id:'load',l:'Load materials from BOM'}],
+  cols:[{k:'item',l:'Material',list:'it',w:'30%',re:1},{k:'req',l:'Required',t:'num',w:'11%'},{k:'used',l:'To use / used',t:'num',w:'11%'},{k:'u',l:'Unit',t:'calc',w:'8%',f:r=>(item(r.item)||{}).unit||''},{k:'st',l:'In stock',t:'calc',w:'11%',f:(r,st)=>f2(stockIn(r.item,st.head.gdRM))},{k:'cost',l:'Unit cost',t:'calc',w:'11%',f:r=>f2(costOf(r.item))},{k:'val',l:'Value',t:'calc',w:'12%',f:r=>f2(lineQty(r)*costOf(r.item))}],
+  rows:JP(rec.lines),add:'+ Add material',
+  foot:st=>{const o={...st.head,lines:JSON.stringify(st.rows)},m=ordMat(o),sh=shortOf(o),q=n(st.head.qty);return `<span>Material cost <b>${f2(m)}</b></span>${q?`<span>Material per unit <b>${f2(m/q)}</b></span>`:''}${sh.length?`<span style="color:#b00020">Short: <b>${sh.map(x=>e(x.item)+' ('+x.short+')').join(', ')}</b></span>`:'<span style="color:#1e8e4e">All materials available</span>'}`},
+  act:(a,st,api)=>{if(a=='load'){const L=loadFromBom(st.head);if(!L){say('No active BOM found for this product. Create one in Factory > Bill of materials, or type the BOM code.');return}if(!(n(st.head.qty)>0)){say('Enter the planned quantity first.');return}
+    st.rows.length=0;L.rows.forEach(x=>st.rows.push(x));api.setHead('bom',L.bom.code);if(!st.head.mhrs&&n(L.bom.mhrs))api.setHead('mhrs',L.bom.mhrs);api.draw()}},
+  on:(st,i,api)=>{if(i.k=='product'){const b=bomFor('',st.head.product);if(b)api.setHead('bom',b.code)}},
+  validate:async st=>{if(!item(st.head.product))return 'Choose a product that exists in Stock items.';if(!(n(st.head.qty)>0))return 'Planned quantity must be more than zero.';
+   if(!st.rows.some(x=>x.item))return 'Add the materials (use "Load materials from BOM").';
+   if(rows('fac_orders').some(o=>o._id!=st.head._id&&lc(o.no)==lc(st.head.no)))return 'Order no. '+st.head.no+' is already used.';return ''}});
+ if(!r)return;
+ const lines=r.rows.filter(x=>x.item).map(x=>({item:x.item,req:x.req,used:x.used}));
+ await op('fac_orders','put',[{...rec,...r.head,lines:JSON.stringify(lines)}]);
+ const sv2=rows('fac_orders').find(x=>lc(x.no)==lc(r.head.no));if(sv2&&sv2.issued=='1')await syncOrder(sv2);
+ MBP.redraw()}
+async function syncOrder(o){await clearMoves(o._id);const mv=[],dg=EK.defGd();
+ if(o.status!='Cancelled'&&o.issued=='1')ordLines(o).forEach(l=>{const it=item(l.item);if(!it||it.kind=='Service')return;const q=lineQty(l);if(!(q>0))return;
+  allocate(it,o.gdRM||dg,q).forEach(a=>mv.push({date:o.start||o.date||td(),type:'Consumed',item:it.item,godown:o.gdRM||dg,batch:a.batch,mfg:a.mfg,exp:a.exp,qty:-a.qty,ref:o.no,note:'Used in production of '+o.product}))});
+ if(o.status=='Completed'&&n(o.produced)>0){const it=item(o.product);if(it&&it.kind!='Service'){const bt=it.batch=='Yes';mv.push({date:o.end||td(),type:'Produced',item:it.item,godown:o.gdFG||dg,batch:bt?(o.batch||''):'',mfg:bt?(o.mfg||''):'',exp:bt?(o.exp||''):'',qty:R2(n(o.produced)),ref:o.no,note:'Production order'})}}
+ if(mv.length)await op('stockmoves','put',mv.map(m=>({...m,vchId:o._id,vchCol:'fac_orders'})))}
+const fresh=id=>rows('fac_orders').find(x=>x._id==id);
+async function patch(id,p){const o=fresh(id);await op('fac_orders','put',[{...o,...p}]);return fresh(id)}
+const FO={
+ async rel(id){const o=fresh(id),sh=shortOf(o);if(sh.length&&!await cfm('Some materials are short:\n\n'+sh.map(x=>x.item+': need '+x.need+', in stock '+x.have).join('\n')+'\n\nRelease anyway?'))return;await patch(id,{status:'Released'});MBP.redraw()},
+ async iss(id){let o=fresh(id);const sh=shortOf(o);if(sh.length&&!await cfm('Not enough stock:\n\n'+sh.map(x=>x.item+': need '+x.need+', in stock '+x.have).join('\n')+'\n\nIssue anyway? Stock will go below zero.'))return;
+  const L=ordLines(o).map(l=>({...l,used:(l.used===''||l.used==null)?l.req:l.used}));o=await patch(id,{status:'In progress',issued:'1',start:td(),lines:JSON.stringify(L)});await syncOrder(o);MBP.redraw()},
+ async comp(id){const o=fresh(id),b=bomFor(o.bom,o.product),k=b?n(o.qty)/(n(b.outqty)||1):0,it=item(o.product),bt=it&&it.batch=='Yes';
+  const r=await formDlg({title:'Complete production '+o.no,wide:700,sub:e(o.product)+' | planned '+f2(o.qty),
+   rec:{produced:o.produced||o.qty,rejected:o.rejected||0,labour:o.labour||(b?R2(n(b.labour)*k):0),overhead:o.overhead||(b?R2(n(b.overhead)*k):0),batch:o.batch||(bt?o.no:''),mfg:o.mfg||td(),exp:o.exp||'',upd:sv('fac_fgcost',0)=='1'||sv('fac_fgcost',0)===1?'Yes':'No'},
+   head:[{k:'produced',l:'Good quantity produced',t:'num'},{k:'rejected',l:'Rejected / scrap quantity',t:'num'},{k:'labour',l:'Labour cost (actual)',t:'num'},{k:'overhead',l:'Overhead / machine cost (actual)',t:'num'}].concat(bt?[{k:'batch',l:'Batch no.'},{k:'mfg',l:'Manufacturing date',t:'date'},{k:'exp',l:'Expiry date',t:'date'}]:[]).concat([{k:'upd',l:'Update product cost in Stock items to this cost?',t:'sel',o:['No','Yes']}]),
+   foot:st=>{const m=ordMat(o),t=m+n(st.head.labour)+n(st.head.overhead),q=n(st.head.produced);return `<span>Materials <b>${f2(m)}</b></span><span>Total cost <b>${f2(t)}</b></span><span>Cost per good unit <b>${q?f2(t/q):'-'}</b></span><span>Yield <b>${n(o.qty)?R2(q/n(o.qty)*100):0}%</b></span>`},
+   btns:[{l:'Complete & receive into stock',v:'ok',cls:'p'}],
+   validate:async st=>{if(!(n(st.head.produced)>0))return 'Enter the good quantity produced.';if(bt&&!String(st.head.batch||'').trim())return 'Enter the batch number for '+o.product+'.';return ''}});
+  if(!r)return;const h=r.head,mat=ordMat(o),tot=R2(mat+n(h.labour)+n(h.overhead)),uc=R2(tot/n(h.produced));
+  const o2=await patch(id,{status:'Completed',issued:'1',start:o.start||td(),end:td(),produced:h.produced,rejected:h.rejected,labour:h.labour,overhead:h.overhead,batch:h.batch||'',mfg:h.mfg||'',exp:h.exp||'',matCost:mat,totCost:tot,unitCost:uc,lines:JSON.stringify(ordLines(o).map(l=>({...l,used:(l.used===''||l.used==null)?l.req:l.used})))});
+  await syncOrder(o2);
+  if(h.upd=='Yes'&&it){await op('inventory','put',[{...it,cost:String(uc)}])}
+  await say('Production '+o.no+' completed.\n\nGood quantity '+f2(h.produced)+' received into '+(o.gdFG||EK.defGd())+'.\nCost per unit: '+f2(uc)+' '+cs()+(h.upd=='Yes'?'\nProduct cost in Stock items updated.':''),'Done','ok');MBP.redraw()},
+ async reopen(id){if(!await cfm('Reopen this order? The finished goods received into stock are taken out again.'))return;const o=await patch(id,{status:'In progress',end:'',produced:'',matCost:'',totCost:'',unitCost:''});await syncOrder(o);MBP.redraw()},
+ async cancel(id){if(!await cfm('Cancel this production order? Any materials already issued are returned to stock.'))return;const o=await patch(id,{status:'Cancelled',issued:''});await syncOrder(o);MBP.redraw()},
+ async del(id){if(!await cfm('Delete this production order? Its stock lines are removed too.'))return;await op('fac_orders','del',[id]);MBP.redraw()},
+ edit:ordEdit,
+ prt(id){const o=fresh(id);if(!o)return;const L=ordLines(o);
+  printWin('Job card '+o.no,coHead()+`<h3>PRODUCTION ORDER / JOB CARD - ${e(o.no)}</h3><table><tr><td>Product</td><td><b>${e(o.product)}</b></td><td>Planned qty</td><td><b>${f2(o.qty)}</b></td></tr><tr><td>Date</td><td>${dmy(o.date)}</td><td>Due</td><td>${dmy(o.due)}</td></tr><tr><td>Machine</td><td>${e(o.machine||'')}</td><td>Shift / Supervisor</td><td>${e(o.shift||'')} ${e(o.sup||'')}</td></tr><tr><td>BOM</td><td>${e(o.bom||'')}</td><td>Priority / Status</td><td>${e(o.priority||'')} / ${e(o.status)}</td></tr></table><h3>Materials</h3><table><tr><th>#</th><th>Material</th><th class="r">Required</th><th class="r">Issued / used</th><th>Unit</th></tr>${L.map((l,i)=>`<tr><td>${i+1}</td><td>${e(l.item)}</td><td class="r">${f2(l.req)}</td><td class="r">${f2(lineQty(l))}</td><td>${e((item(l.item)||{}).unit||'')}</td></tr>`).join('')}</table>${o.status=='Completed'?`<p>Produced <b>${f2(o.produced)}</b> | Rejected ${f2(o.rejected)} | Cost per unit <b>${f2(o.unitCost)}</b></p>`:''}${o.note?`<p class="m">${e(o.note)}</p>`:''}<div class="sig"><div>Prepared by</div><div>Store (materials issued)</div><div>Production supervisor</div><div>Quality check</div></div>`,A4CSS)}
+};
+MBP.fo=FO;
+
+/* ---- list screens ---- */
+const FS={st:'Open',q:''};
+const ordTable=()=>{const q=lc(FS.q);let L=rows('fac_orders').slice().reverse().filter(o=>(FS.st=='All'||(FS.st=='Open'?['Planned','Released','In progress'].includes(o.status):o.status==FS.st))&&(!q||JSON.stringify(o).toLowerCase().includes(q)));
+ return `<div class="w"><table><tr><th>Order</th><th>Date</th><th>Product</th><th class="a">Planned</th><th class="a">Produced</th><th>Status</th><th>Due</th><th>Machine</th><th class="a">Cost / unit</th><th></th></tr>${L.map(o=>{const late=o.due&&o.due<td()&&!['Completed','Cancelled'].includes(o.status);
+  return `<tr${late?' class="x"':''}><td><b>${e(o.no)}</b>${o.priority=='Urgent'?' <span class="pill r">Urgent</span>':''}</td><td>${dmy(o.date)}</td><td>${e(o.product)}</td><td class="a">${f2(o.qty)}</td><td class="a">${o.produced?f2(o.produced):''}</td><td>${pill(o.status)}</td><td>${dmy(o.due)}${late?' <span class="pill r">late</span>':''}</td><td>${e(o.machine||'')}</td><td class="a">${o.unitCost?f2(o.unitCost):''}</td><td class="a">${
+  (o.status=='Planned'?`<button onclick="MBP.fo.rel('${o._id}')">Release</button>`:'')+(['Planned','Released'].includes(o.status)?`<button onclick="MBP.fo.iss('${o._id}')">Issue materials</button>`:'')+(['Released','In progress','Planned'].includes(o.status)?`<button class="p" style="width:auto;margin:0" onclick="MBP.fo.comp('${o._id}')">Complete</button>`:'')+(o.status=='Completed'?`<button onclick="MBP.fo.reopen('${o._id}')">Reopen</button>`:'')+(o.status!='Completed'?`<button onclick="MBP.fo.edit('${o._id}')">Edit</button>`:'')+`<button onclick="MBP.fo.prt('${o._id}')">Job card</button>`+(['Planned','Released','In progress'].includes(o.status)?`<button onclick="MBP.fo.cancel('${o._id}')">Cancel</button>`:'')+`<button onclick="MBP.fo.del('${o._id}')" aria-label="Delete">\u2715</button>`}</td></tr>`}).join('')||'<tr><td colspan="10" class="m">No production orders here yet.</td></tr>'}</table></div><p class="m">${L.length} orders. Planned > Released > Issue materials (stock goes out) > Complete (finished goods come into stock).</p>`};
+FO.st=v=>{FS.st=v;MBP.redraw()};FO.q=v=>{FS.q=v;$('#mbpTb').innerHTML=ordTable()};
+screens.fac_orders_s={html:()=>`<h2>Production orders</h2><p class="sub">Plan, issue materials, produce and cost every batch.</p><div class="bar"><button class="p" style="width:auto;margin:0" onclick="MBP.fo.edit()">+ New production order</button><input placeholder="Search" value="${e(FS.q)}" oninput="MBP.fo.q(this.value)"></div><div class="tabs">${['Open','Planned','Released','In progress','Completed','Cancelled','All'].map(s=>`<button class="${FS.st==s?'on':''}" onclick="MBP.fo.st('${s}')">${s}${s=='Open'?'':' ('+(s=='All'?rows('fac_orders').length:rows('fac_orders').filter(o=>o.status==s).length)+')'}</button>`).join('')}</div><div id="mbpTb">${ordTable()}</div>`};
+
+const BQ={q:''};
+const bomTable=()=>{const q=lc(BQ.q),L=rows('fac_boms').filter(b=>!q||JSON.stringify(b).toLowerCase().includes(q));
+ return `<div class="w"><table><tr><th>Code</th><th>Product</th><th class="a">Output</th><th class="a">Materials</th><th class="a">Labour + overhead</th><th class="a">Cost / unit</th><th class="a">Selling price</th><th class="a">Margin</th><th>Active</th><th></th></tr>${L.map(b=>{const c=bomCost(b);return `<tr><td><b>${e(b.code)}</b></td><td>${e(b.product)}</td><td class="a">${f2(b.outqty)} ${e(b.unit||'')}</td><td class="a">${f2(c.mat)}</td><td class="a">${f2(c.lab+c.oh)}</td><td class="a"><b>${f2(c.pu)}</b></td><td class="a">${c.price?f2(c.price):''}</td><td class="a">${c.price?c.mg+'%':''}</td><td>${b.active=='No'?'No':'Yes'}</td><td class="a"><button onclick="MBP.fb.edit('${b._id}')">Edit</button><button onclick="MBP.fb.copy('${b._id}')">Copy</button><button onclick="MBP.fb.prt('${b._id}')">Print</button><button onclick="MBP.fb.del('${b._id}')" aria-label="Delete">\u2715</button></td></tr>`}).join('')||'<tr><td colspan="10" class="m">No bill of materials yet. Click "+ New BOM".</td></tr>'}</table></div>`};
+MBP.fb={edit:id=>bomEdit(id),copy:id=>bomEdit(id,true),prt:bomPrint,q:v=>{BQ.q=v;$('#mbpTb').innerHTML=bomTable()},async del(id){const b=rows('fac_boms').find(x=>x._id==id);if(rows('fac_orders').some(o=>lc(o.bom)==lc(b.code))&&!await cfm('This BOM is used by production orders. Delete it anyway?'))return;if(!await cfm('Delete BOM '+b.code+'?'))return;await op('fac_boms','del',[id]);MBP.redraw()}};
+screens.fac_boms_s={html:()=>`<h2>Bill of materials</h2><p class="sub">The recipe of every product: raw materials, wastage, labour and overhead, with automatic cost per unit.</p><div class="bar"><button class="p" style="width:auto;margin:0" onclick="MBP.fb.edit()">+ New BOM</button><input placeholder="Search" oninput="MBP.fb.q(this.value)"></div><div id="mbpTb">${bomTable()}</div>`};
+
+/* ---- material requirement (MRP) ---- */
+function mrp(){const m=new Map();rows('fac_orders').filter(o=>['Planned','Released'].includes(o.status)||(o.status=='In progress'&&o.issued!='1')).forEach(o=>ordLines(o).forEach(l=>{const k=lc(l.item);let r=m.get(k);if(!r){r={item:l.item,need:0,orders:new Set()};m.set(k,r)}r.need+=lineQty(l);r.orders.add(o.no)}));
+ return [...m.values()].map(r=>{const it=item(r.item),have=it?stockAll(r.item):0,sh=Math.max(0,r3(r.need-have));return{item:r.item,unit:it?it.unit||'':'',need:r3(r.need),have:r3(have),short:sh,cost:costOf(r.item),orders:[...r.orders].join(', '),sup:it?it.sup||'':''}}).sort((a,b)=>b.short-a.short)}
+MBP.fm={async po(){const L=mrp().filter(x=>x.short>0);if(!L.length){await say('Nothing is short. No purchase order needed.');return}
+  const sup=rows('suppliers').map(x=>x.name).filter(Boolean);
+  const r=await formDlg({title:'Create purchase order for the shortage',wide:560,head:[{k:'party',l:'Supplier',list:'sp',full:1}],lists:{sp:sup},sub:L.length+' item(s) with a shortage will be added.',btns:[{l:'Create purchase order',v:'ok',cls:'p'}],validate:async st=>String(st.head.party||'').trim()?'':'Choose or type the supplier.'});
+  if(!r)return;const y=new Date().getFullYear(),a=rows('purchaseorders');let k=a.length+1,no;do{no='PO-'+y+'-'+pad(k++,3)}while(a.some(x=>lc(x.no)==lc(no)));
+  await op('purchaseorders','put',[{no,date:td(),party:r.head.party,ref:'MRP',lines:JSON.stringify({rows:L.map(x=>({item:x.item,qty:x.short,rate:x.cost,godown:(item(x.item)||{}).godown||''}))}),note:'Created from the factory material requirement'}]);
+  await say('Purchase order '+no+' created for '+r.head.party+'.\nOpen Inventory > Purchase Order to review or print it.','Done','ok')},
+ csv(){csvOut('material-requirement',['Material','Unit','Required','In stock','Shortage','Unit cost','Orders'],mrp().map(x=>[x.item,x.unit,x.need,x.have,x.short,x.cost,x.orders]))}};
+screens.fac_mrp={html:()=>{const L=mrp(),sh=L.filter(x=>x.short>0);return `<h2>Material requirement</h2><p class="sub">What the open production orders need, compared with what is in stock.</p><div class="bar"><button class="p" style="width:auto;margin:0" onclick="MBP.fm.po()">Create purchase order for shortage</button><button onclick="MBP.fm.csv()">Export CSV</button></div><div class="mbp-k"><div class="${sh.length?'bad':'good'}"><b>${sh.length}</b><small>materials short</small></div><div><b>${L.length}</b><small>materials needed</small></div><div><b>${f2(sh.reduce((a,x)=>a+x.short*x.cost,0))}</b><small>shortage value (${cs()})</small></div></div><div class="w"><table><tr><th>Material</th><th>Unit</th><th class="a">Required</th><th class="a">In stock</th><th class="a">Shortage</th><th class="a">Est. cost</th><th>For orders</th></tr>${L.map(x=>`<tr${x.short?' class="x"':''}><td>${e(x.item)}</td><td>${e(x.unit)}</td><td class="a">${x.need}</td><td class="a">${x.have}</td><td class="a"><b>${x.short||''}</b></td><td class="a">${x.short?f2(x.short*x.cost):''}</td><td>${e(x.orders)}</td></tr>`).join('')||'<tr><td colspan="7" class="m">No open production orders.</td></tr>'}</table></div>`}};
+
+/* ---- dashboard ---- */
+screens.fac_dash={html:()=>{const mo=td().slice(0,7),O=rows('fac_orders'),open=O.filter(o=>['Planned','Released'].includes(o.status)),prog=O.filter(o=>o.status=='In progress'),done=O.filter(o=>o.status=='Completed'&&String(o.end||'').slice(0,7)==mo),
+  out=done.reduce((a,o)=>a+n(o.produced),0),rej=done.reduce((a,o)=>a+n(o.rejected),0),late=O.filter(o=>o.due&&o.due<td()&&!['Completed','Cancelled'].includes(o.status)),ms=mrp().filter(x=>x.short>0),
+  mc=rows('fac_machines'),mcRun=mc.filter(x=>x.status=='Running').length,mcBad=mc.filter(x=>x.status=='Breakdown'||x.status=='Under maintenance').length,mcDue=mc.filter(x=>x.next&&daysTo(x.next)<=7&&x.status!='Under maintenance'),
+  wst=rows('fac_waste').filter(x=>String(x.date||'').slice(0,7)==mo).reduce((a,x)=>a+wasteCost(x),0),qcf=rows('fac_qc').filter(x=>String(x.date||'').slice(0,7)==mo&&(x.result=='Fail'||x.result=='Hold')).length,
+  dn=rows('fac_logs').filter(x=>String(x.date||'').slice(0,7)==mo).reduce((a,x)=>a+n(x.down),0);
+  const byP={};done.forEach(o=>{byP[o.product]=(byP[o.product]||0)+n(o.produced)});const top=Object.entries(byP).sort((a,b)=>b[1]-a[1]).slice(0,6),mx=top.length?top[0][1]:1;
+  return `<h2>Factory dashboard</h2><p class="sub">${e(DB.settings.co||'')} | month ${mo}</p>
+  <div class="mbp-k"><div><b>${open.length}</b><small>orders waiting (planned / released)</small></div><div class="warn"><b>${prog.length}</b><small>in production now</small></div><div class="good"><b>${f2(out)}</b><small>units produced this month</small></div><div class="${late.length?'bad':''}"><b>${late.length}</b><small>orders late</small></div><div class="${ms.length?'bad':'good'}"><b>${ms.length}</b><small>materials short</small></div><div><b>${out+rej?R2(rej/(out+rej)*100):0}%</b><small>rejection rate</small></div><div><b>${f2(wst)}</b><small>wastage cost (${cs()})</small></div><div class="${qcf?'bad':''}"><b>${qcf}</b><small>failed / held inspections</small></div><div><b>${mcRun}/${mc.length}</b><small>machines running</small></div><div class="${mcBad?'bad':''}"><b>${mcBad}</b><small>machines down / in repair</small></div><div><b>${f2(dn)}</b><small>downtime minutes</small></div></div>
+  <div class="bar"><button class="p" style="width:auto;margin:0" onclick="show('fac_orders_s');MBP.fo.edit()">+ New production order</button><button onclick="show('fac_boms_s')">Bill of materials</button><button onclick="show('fac_mrp')">Material requirement</button><button onclick="show('fac_logs')">Daily production log</button></div>
+  <h3>Orders needing attention</h3><div class="w"><table><tr><th>Order</th><th>Product</th><th>Status</th><th>Due</th><th>Problem</th></tr>${late.concat(O.filter(o=>['Planned','Released'].includes(o.status)&&shortOf(o).length&&!late.includes(o))).map(o=>`<tr><td>${e(o.no)}</td><td>${e(o.product)}</td><td>${pill(o.status)}</td><td>${dmy(o.due)}</td><td>${late.includes(o)?'Late. ':''}${shortOf(o).length?'Material short: '+shortOf(o).map(x=>e(x.item)).join(', '):''}</td></tr>`).join('')||'<tr><td colspan="5" class="m">Nothing needs attention.</td></tr>'}</table></div>
+  <h3>Machines to service soon</h3><div class="w"><table><tr><th>Machine</th><th>Status</th><th>Next service</th></tr>${mcDue.map(x=>`<tr><td>${e(x.name)}</td><td>${e(x.status)}</td><td>${dmy(x.next)} (${daysTo(x.next)<0?Math.abs(daysTo(x.next))+' days overdue':'in '+daysTo(x.next)+' days'})</td></tr>`).join('')||'<tr><td colspan="3" class="m">No machine is due for service this week.</td></tr>'}</table></div>
+  <h3>Top products this month</h3><div class="w"><table>${top.map(([p,q])=>`<tr><td>${e(p)}</td><td class="a">${f2(q)}</td><td style="width:40%"><div class="mbp-bar"><i style="width:${Math.round(q/mx*100)}%"></i></div></td></tr>`).join('')||'<tr><td class="m">No production completed this month yet.</td></tr>'}</table></div>`}};
+
+/* ---- production report & costing ---- */
+const FR={from:td().slice(0,8)+'01',to:td()};
+const repRows=()=>rows('fac_orders').filter(o=>o.status=='Completed'&&String(o.end||'')>=FR.from&&String(o.end||'')<=FR.to);
+MBP.fr={set(k,v){FR[k]=v;MBP.redraw()},csv(){csvOut('production-report',['Order','Completed','Product','Planned','Produced','Rejected','Yield %','Material cost','Labour','Overhead','Total cost','Cost per unit','Standard cost per unit','Variance per unit'],repRows().map(o=>{const b=bomFor(o.bom,o.product),sc=b?bomCost(b).pu:0;return[o.no,o.end,o.product,o.qty,o.produced,o.rejected,n(o.qty)?R2(n(o.produced)/n(o.qty)*100):0,o.matCost,o.labour,o.overhead,o.totCost,o.unitCost,sc,R2(n(o.unitCost)-sc)]}))}};
+screens.fac_rep={html:()=>{const L=repRows(),T=L.reduce((a,o)=>({q:a.q+n(o.produced),r:a.r+n(o.rejected),m:a.m+n(o.matCost),l:a.l+n(o.labour),h:a.h+n(o.overhead),t:a.t+n(o.totCost)}),{q:0,r:0,m:0,l:0,h:0,t:0});
+ const P={};L.forEach(o=>{const p=P[o.product]||(P[o.product]={q:0,t:0,n:0});p.q+=n(o.produced);p.t+=n(o.totCost);p.n++});
+ return `<h2>Production & costing report</h2><p class="sub">Completed production orders: quantity, yield, cost per unit and variance against the BOM standard.</p><div class="bar"><label>From <input type="date" value="${FR.from}" onchange="MBP.fr.set('from',this.value)"></label><label>To <input type="date" value="${FR.to}" onchange="MBP.fr.set('to',this.value)"></label><button onclick="MBP.fr.csv()">Export CSV</button><button onclick="print()">Print</button></div>
+ <div class="mbp-k"><div><b>${L.length}</b><small>orders completed</small></div><div class="good"><b>${f2(T.q)}</b><small>good units</small></div><div><b>${f2(T.t)}</b><small>total cost (${cs()})</small></div><div><b>${T.q?f2(T.t/T.q):'-'}</b><small>average cost per unit</small></div></div>
+ <div class="w"><table><tr><th>Order</th><th>Completed</th><th>Product</th><th class="a">Planned</th><th class="a">Produced</th><th class="a">Rejected</th><th class="a">Yield</th><th class="a">Materials</th><th class="a">Labour</th><th class="a">Overhead</th><th class="a">Total</th><th class="a">Cost / unit</th><th class="a">Standard</th><th class="a">Variance</th></tr>${L.map(o=>{const b=bomFor(o.bom,o.product),sc=b?bomCost(b).pu:0,v=R2(n(o.unitCost)-sc);return `<tr><td>${e(o.no)}</td><td>${dmy(o.end)}</td><td>${e(o.product)}</td><td class="a">${f2(o.qty)}</td><td class="a">${f2(o.produced)}</td><td class="a">${f2(o.rejected)}</td><td class="a">${n(o.qty)?R2(n(o.produced)/n(o.qty)*100)+'%':''}</td><td class="a">${f2(o.matCost)}</td><td class="a">${f2(o.labour)}</td><td class="a">${f2(o.overhead)}</td><td class="a"><b>${f2(o.totCost)}</b></td><td class="a">${f2(o.unitCost)}</td><td class="a">${sc?f2(sc):''}</td><td class="a" style="color:${v>0?'#b00020':'#1e8e4e'}">${sc?(v>0?'+':'')+f2(v):''}</td></tr>`}).join('')||'<tr><td colspan="14" class="m">No completed orders in this period.</td></tr>'}</table></div>
+ <h3>By product</h3><div class="w"><table><tr><th>Product</th><th class="a">Orders</th><th class="a">Units</th><th class="a">Total cost</th><th class="a">Average cost / unit</th></tr>${Object.entries(P).map(([k,p])=>`<tr><td>${e(k)}</td><td class="a">${p.n}</td><td class="a">${f2(p.q)}</td><td class="a">${f2(p.t)}</td><td class="a">${p.q?f2(p.t/p.q):''}</td></tr>`).join('')||'<tr><td colspan="5" class="m">-</td></tr>'}</table></div>`}};
+
+/* ---- setup checklist ---- */
+MBP.fs={async stores(){const have=new Set(rows('godowns').map(g=>lc(g.name))),add=['Raw material store','Work in progress','Finished goods store','Scrap store'].filter(x=>!have.has(lc(x)));if(!add.length){await say('The standard stores already exist.');return}await op('godowns','put',add.map(name=>({name,addr:'',note:'Factory store'})));MBP.redraw()},
+ async opt(k,v){await fSet(k,v?1:0);MBP.redraw()}};
+screens.fac_setup={html:()=>{const it=rows('inventory'),raw=it.filter(x=>x.kind=='Raw material').length,fg=it.filter(x=>x.kind=='Finished goods').length,gd=rows('godowns').length,bo=rows('fac_boms').length,mc=rows('fac_machines').length,po=rows('fac_orders').length;
+ const step=(i,ok,t,s,btns)=>`<div class="mbp-step${ok?' done':''}"><div class="no">${ok?'\u2713':i}</div><div class="bd"><b>${t}</b><small>${s}</small></div><div class="ac">${btns}</div></div>`;
+ return `<h2>Factory setup</h2><p class="sub">Follow these steps once. Everything you already have (customers, suppliers, stock, invoices, settings) stays exactly as it is.</p>
+ ${step(1,gd>=3,'Stores (godowns)',gd+' godowns. Suggested: Raw material store, Work in progress, Finished goods store, Scrap store.','<button onclick="MBP.fs.stores()">Create standard stores</button><button onclick="show(\'godowns\')">Open godowns</button>')}
+ ${step(2,raw>0&&fg>0,'Stock items',raw+' raw materials, '+fg+' finished goods. In Stock items set Type = Raw material or Finished goods, with unit cost and selling price.','<button onclick="show(\'inventory\')">Open stock items</button>')}
+ ${step(3,mc>0,'Machines',mc+' machines / work centres, with capacity, running cost and service dates.','<button onclick="show(\'fac_machines\');edit(-1)">Add a machine</button>')}
+ ${step(4,bo>0,'Bill of materials',bo+' BOMs. The recipe and standard cost of each product.','<button onclick="show(\'fac_boms_s\');MBP.fb.edit()">New BOM</button>')}
+ ${step(5,po>0,'First production order',po+' orders so far. Plan > Release > Issue materials > Complete.','<button onclick="show(\'fac_orders_s\');MBP.fo.edit()">New production order</button>')}
+ <div class="card fcard" style="margin-top:12px"><h3>Factory options</h3><label class="sw"><input type="checkbox" ${on('fac_fgcost',0)?'checked':''} onchange="MBP.fs.opt('fac_fgcost',this.checked)"><span class="sl"></span><span class="st"><b>Update product cost when production is completed</b><small>Offered as the default answer in the Complete dialog. Stock valuation then follows the real production cost.</small></span></label></div>
+ <p class="m">Also available from the other menus: Inventory (stock journal, godown transfers, batches), Operations > Maintenance, Material In / Out for job work, Reports (P&L, balance sheet).</p>`}};
+})();
+
+/* ---------------------------------- RESTAURANT / CAFE ---------------------------------- */
+(function(){
+const {n,R2,lc,e,rows,JP,td,nowT,dmy,nextNo,item,costOf,pad,formDlg,setMoves,printWin,csvOut,screens,sv,on,RCCSS,A4CSS,coHead}=MBP;
+const f2=N,cs=()=>DB.settings.cur||'AED';
+
+/* ---- collections ---- */
+M.rst_tables={t:'Table setup',f:[['name','Table name / no.'],['section','Section','sel',['Indoor','Outdoor','Family','VIP','Bar','Rooftop']],['seats','Seats','num'],['notes','Notes']]};
+M.rst_resv={t:'Reservations',warn:r=>r.status=='Booked'&&r.date==td(),f:[['date','Date','date'],['time','Time','time'],['name','Guest name'],['phone','Phone'],['guests','Guests','num'],['table','Table'],['status','Status','sel',['Booked','Seated','Done','Cancelled','No show']],['notes','Notes']]};
+M.rst_menu={t:'Menu items',f:[['name','Dish / drink'],['cat','Category'],['price','Price','num']]};
+M.rst_orders={t:'Restaurant orders',f:[['no','Order no.'],['date','Date','date'],['type','Type']]};
+M.rst_posts={t:'Restaurant day postings',f:[['date','Date','date'],['inv','Invoice no.']]};
+MBP.voucherCols.rst_orders=1;
+
+/* ---- settings ---- */
+const svcPct=()=>n(sv('rst_svc',0)),vatPct=()=>{const v=sv('rst_vat','');return v===''?n(DB.settings.vat):n(v)};
+const walkParty=()=>String(sv('rst_party','')).trim()||'Restaurant walk-in sales';
+const TYPES=['Dine-in','Takeaway','Delivery','Online'];
+const PAYS=['Cash','Card','Online / wallet','Credit (customer account)'];
+
+/* ---- menu & recipes ---- */
+const recipe=m=>JP(m.recipe).filter(r=>r.item);
+const recCost=m=>{let c=0;recipe(m).forEach(r=>c+=n(r.qty)*costOf(r.item));if(!recipe(m).length&&m.stock){c=costOf(m.stock)*(n(m.sqty)||1)}return R2(c)};
+const menuItems=()=>rows('rst_menu');
+const cats=()=>[...new Set(menuItems().map(x=>String(x.cat||'').trim()).filter(Boolean))].sort();
+async function menuEdit(id){
+ const old=id?menuItems().find(x=>x._id==id):null,rec=old?{...old}:{avail:'Yes',station:'Kitchen',cat:'',price:'',sqty:1};
+ const r=await formDlg({title:(old?'Edit':'New')+' menu item',wide:820,rec,
+  sub:'Add the ingredients so stock goes down automatically when the dish is sold. A packaged item (for example a bottle of water) can be linked to one stock item instead.',
+  head:[{k:'name',l:'Dish / drink name'},{k:'cat',l:'Category',list:'ct'},{k:'price',l:'Selling price (incl. tax if you price that way)',t:'num'},{k:'station',l:'Prepared at',t:'sel',o:['Kitchen','Bar / drinks','Bakery','Grill','No preparation']},{k:'prep',l:'Preparation time (minutes)',t:'num'},{k:'avail',l:'Available today',t:'sel',o:['Yes','No']},{k:'stock',l:'Sold as a stock item (optional)',list:'it'},{k:'sqty',l:'Stock qty used per sale',t:'num'},{k:'desc',l:'Description',full:1}],
+  lists:{ct:cats(),it:stockItems().map(x=>x.item)},
+  cols:[{k:'item',l:'Ingredient (stock item)',list:'it',w:'44%',re:1},{k:'qty',l:'Quantity per serving',t:'num',w:'18%'},{k:'u',l:'Unit',t:'calc',w:'12%',f:r=>(item(r.item)||{}).unit||''},{k:'cost',l:'Cost',t:'calc',w:'16%',f:r=>f2(n(r.qty)*costOf(r.item))}],
+  rows:JP(rec.recipe).length?JP(rec.recipe):[{}],add:'+ Add ingredient',
+  foot:st=>{const c=recCost({...st.head,recipe:JSON.stringify(st.rows)}),p=n(st.head.price);return `<span>Food cost <b>${f2(c)}</b></span>${p?`<span>Food cost % <b>${R2(c/p*100)}%</b></span><span>Margin <b>${f2(p-c)}</b></span>`:''}`},
+  validate:async st=>{if(!String(st.head.name||'').trim())return 'Enter the dish name.';if(!(n(st.head.price)>0))return 'Enter the selling price.';
+   if(menuItems().some(x=>x._id!=st.head._id&&lc(x.name)==lc(st.head.name)))return 'There is already a menu item named '+st.head.name+'.';
+   const bad=st.rows.find(x=>x.item&&!item(x.item));if(bad)return 'Ingredient "'+bad.item+'" is not in Stock items.';
+   if(st.head.stock&&!item(st.head.stock))return 'The stock item "'+st.head.stock+'" is not in Stock items.';return ''}});
+ if(!r)return;await op('rst_menu','put',[{...rec,...r.head,recipe:JSON.stringify(r.rows.filter(x=>x.item&&n(x.qty)>0))}]);MBP.redraw()}
+const MQ={q:''};
+const menuTable=()=>{const q=lc(MQ.q),L=menuItems().filter(m=>!q||JSON.stringify(m).toLowerCase().includes(q)).sort((a,b)=>String(a.cat).localeCompare(String(b.cat))||String(a.name).localeCompare(String(b.name)));
+ return `<div class="w"><table><tr><th>Category</th><th>Dish / drink</th><th class="a">Price</th><th class="a">Food cost</th><th class="a">Cost %</th><th>Station</th><th>Available</th><th></th></tr>${L.map(m=>{const c=recCost(m),p=n(m.price);return `<tr><td>${e(m.cat||'')}</td><td><b>${e(m.name)}</b></td><td class="a">${f2(p)}</td><td class="a">${c?f2(c):''}</td><td class="a">${c&&p?R2(c/p*100)+'%':''}</td><td>${e(m.station||'')}</td><td><button onclick="MBP.rm.tog('${m._id}')">${m.avail=='No'?'<span class="pill r">Sold out</span>':'<span class="pill g">Available</span>'}</button></td><td class="a"><button onclick="MBP.rm.edit('${m._id}')">Edit</button><button onclick="MBP.rm.del('${m._id}')" aria-label="Delete">\u2715</button></td></tr>`}).join('')||'<tr><td colspan="8" class="m">No menu items yet. Click "+ New menu item" or load the sample menu from Restaurant setup.</td></tr>'}</table></div><p class="m">${L.length} items.</p>`};
+MBP.rm={edit:menuEdit,q:v=>{MQ.q=v;$('#mbpTb').innerHTML=menuTable()},async tog(id){const m=menuItems().find(x=>x._id==id);await op('rst_menu','put',[{...m,avail:m.avail=='No'?'Yes':'No'}]);MBP.redraw()},async del(id){if(!await cfm('Delete this menu item? Old orders keep their text.'))return;await op('rst_menu','del',[id]);MBP.redraw()}};
+screens.rst_menu_s={html:()=>`<h2>Menu & recipes</h2><p class="sub">Dishes and drinks with prices, recipes and food-cost %.</p><div class="bar"><button class="p" style="width:auto;margin:0" onclick="MBP.rm.edit()">+ New menu item</button><input placeholder="Search" oninput="MBP.rm.q(this.value)"></div><div id="mbpTb">${menuTable()}</div>`};
+
+/* ---- order maths ---- */
+const oLines=o=>JP(o.lines);
+function calc(o){const L=oLines(o).filter(l=>l.st!='Void');const sub=R2(L.reduce((a,l)=>a+n(l.qty)*n(l.price),0));
+ const dsc=o.discType=='amt'?Math.min(sub,n(o.disc)):R2(sub*Math.min(100,n(o.disc))/100),base=R2(sub-dsc),svc=R2(base*n(o.svcPct)/100),dl=n(o.delivery),tx=R2(base+svc+dl),vat=R2(tx*n(o.vatPct)/100),tot=R2(tx+vat);
+ return{sub,dsc,svc,dl,tx,vat,tot}}
+const isOpen=o=>o.status=='Open'||o.status=='Billed';
+const openOrders=()=>rows('rst_orders').filter(isOpen);
+const tableOrder=t=>openOrders().find(o=>o.type=='Dine-in'&&lc(o.table)==lc(t));
+const blank=()=>({id:'',type:'Dine-in',table:'',cust:'',phone:'',addr:'',guests:'',waiter:(window.ME&&ME.u)||'',lines:[],disc:0,discType:'pct',note:'',cat:'All',q:''});
+let POS=blank();
+const posOrder=()=>({...POS,svcPct:POS.type=='Dine-in'?svcPct():0,delivery:POS.type=='Delivery'?n(sv('rst_delfee',0)):0,vatPct:vatPct(),lines:JSON.stringify(POS.lines)});
+
+/* ---- POS screen ---- */
+function custInfo(){const ph=String(POS.phone||'').trim(),nm=lc(POS.cust);if(!ph&&!nm)return '';const L=rows('rst_orders').filter(o=>o.status=='Paid'&&((ph&&o.phone==ph)||(!ph&&lc(o.cust)==nm)));if(!L.length)return '<small class="m">New customer</small>';
+ const tot=L.reduce((a,o)=>a+n(o.total),0),last=L.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date)))[0];return `<small class="m">Returning customer: ${L.length} visits, spent ${f2(tot)} ${cs()}, last visit ${dmy(last.date)}</small>`}
+function ticket(){const c=calc(posOrder()),free=rows('rst_tables').filter(t=>!tableOrder(t.name)||lc(t.name)==lc(POS.table));
+ return `<div class="seg" style="margin-bottom:6px">${TYPES.map(t=>`<button class="${POS.type==t?'on':''}" onclick="MBP.rp.set('type','${t}')">${t}</button>`).join('')}</div>
+ <div class="two">${POS.type=='Dine-in'?`<label>Table<select onchange="MBP.rp.set('table',this.value)"><option value="">-- choose --</option>${rows('rst_tables').map(t=>`<option ${lc(t.name)==lc(POS.table)?'selected':''} value="${e(t.name)}">${e(t.name)}${tableOrder(t.name)&&lc(t.name)!=lc(POS.table)?' (busy)':''}</option>`).join('')}</select></label><label>Guests<input type="number" min="0" value="${e(POS.guests)}" onchange="MBP.rp.set('guests',this.value,1)"></label>`:''}
+ <label>Customer name<input list="mbp-cu" value="${e(POS.cust)}" onchange="MBP.rp.cust(this.value)"></label><label>Phone<input value="${e(POS.phone)}" onchange="MBP.rp.phone(this.value)"></label>${POS.type=='Delivery'?`<label style="grid-column:1/-1">Delivery address<input value="${e(POS.addr)}" onchange="MBP.rp.set('addr',this.value,1)"></label>`:''}</div>
+ <datalist id="mbp-cu">${[...new Set(rows('rst_orders').map(o=>o.cust).concat(rows('clients').map(c=>c.name)).filter(Boolean))].map(x=>`<option value="${e(x)}">`).join('')}</datalist>${custInfo()}
+ <div style="margin-top:6px">${POS.lines.map((l,i)=>`<div class="ln"><div><b>${e(l.name)}</b>${l.sent?` <span class="pill y">${l.sent} sent</span>`:''}<br><small>${f2(l.price)} each${l.note?' | '+e(l.note):''}</small></div><div class="qty"><button onclick="MBP.rp.q(${i},-1)">-</button><b>${l.qty}</b><button onclick="MBP.rp.q(${i},1)">+</button></div><div><b>${f2(n(l.qty)*n(l.price))}</b> <button title="Note for kitchen" onclick="MBP.rp.note(${i})">\u270E</button></div></div>`).join('')||'<p class="m" style="margin:14px 0">Tap a dish on the left to add it to this order.</p>'}</div>
+ <div class="two" style="margin-top:6px"><label>Discount<input type="number" step="any" min="0" value="${e(POS.disc)}" onchange="MBP.rp.set('disc',this.value,1)"></label><label>Discount type<select onchange="MBP.rp.set('discType',this.value,1)"><option value="pct" ${POS.discType!='amt'?'selected':''}>Percent %</option><option value="amt" ${POS.discType=='amt'?'selected':''}>Amount</option></select></label></div>
+ <div class="tot"><div><span>Sub total</span><span>${f2(c.sub)}</span></div>${c.dsc?`<div><span>Discount</span><span>- ${f2(c.dsc)}</span></div>`:''}${c.svc?`<div><span>Service charge ${svcPct()}%</span><span>${f2(c.svc)}</span></div>`:''}${c.dl?`<div><span>Delivery charge</span><span>${f2(c.dl)}</span></div>`:''}${c.vat?`<div><span>VAT ${vatPct()}%</span><span>${f2(c.vat)}</span></div>`:''}<div class="gt"><span>Total ${cs()}</span><span>${f2(c.tot)}</span></div></div>
+ <div class="acts"><button class="p" onclick="MBP.rp.pay()" ${POS.lines.length?'':'disabled'}>Bill & pay</button><button onclick="MBP.rp.send()" ${POS.lines.length?'':'disabled'}>Send to kitchen</button><button onclick="MBP.rp.save()" ${POS.lines.length?'':'disabled'}>Save / hold</button><button onclick="MBP.rp.bill()" ${POS.lines.length?'':'disabled'}>Print bill</button><button onclick="MBP.rp.clear()">New / clear</button></div>`}
+function menuPane(){const q=lc(POS.q),cat=POS.cat,L=menuItems().filter(m=>(cat=='All'||m.cat==cat)&&(!q||lc(m.name).includes(q)));
+ return `<div class="bar" style="margin:0"><input placeholder="Search dish..." value="${e(POS.q)}" oninput="MBP.rp.search(this.value)" style="flex:1"></div><div class="cats">${['All'].concat(cats()).map(c=>`<button class="${POS.cat==c?'on':''}" onclick="MBP.rp.cat(this.dataset.c)" data-c="${e(c)}">${e(c)}</button>`).join('')}</div>
+ <div class="grid" id="mbpGrid">${menuGrid(L)}</div>`}
+const menuGrid=L=>L.map(m=>`<button class="tile${m.avail=='No'?' off':''}" onclick="MBP.rp.add('${m._id}')"><b>${e(m.name)}</b><span>${f2(m.price)}</span></button>`).join('')||'<p class="m">No dishes. Add them in Menu & recipes.</p>';
+MBP.rp={
+ set(k,v,quiet){POS[k]=v;if(k=='type'&&v!='Dine-in')POS.table='';if(!quiet)MBP.redraw()},
+ cust(v){POS.cust=v;const c=rows('clients').find(x=>lc(x.name)==lc(v));if(c){if(!POS.phone)POS.phone=c.mob||c.phone||'';if(!POS.addr)POS.addr=c.addr||''}const o=rows('rst_orders').filter(x=>lc(x.cust)==lc(v)&&x.phone).slice(-1)[0];if(o&&!POS.phone)POS.phone=o.phone;MBP.redraw()},
+ phone(v){POS.phone=v;const o=rows('rst_orders').filter(x=>x.phone==v&&x.cust).slice(-1)[0];if(o&&!POS.cust){POS.cust=o.cust;if(!POS.addr)POS.addr=o.addr||''}MBP.redraw()},
+ cat(c){POS.cat=c;MBP.redraw()},search(v){POS.q=v;const q=lc(v);$('#mbpGrid').innerHTML=menuGrid(menuItems().filter(m=>(POS.cat=='All'||m.cat==POS.cat)&&(!q||lc(m.name).includes(q))))},
+ add(id){const m=menuItems().find(x=>x._id==id);if(!m)return;if(m.avail=='No'){say(m.name+' is marked sold out. Change it in Menu & recipes.');return}const l=POS.lines.find(x=>x.id==id&&!x.note&&!x.sent);if(l)l.qty=n(l.qty)+1;else POS.lines.push({id,name:m.name,qty:1,price:n(m.price),station:m.station||'Kitchen',cat:m.cat||''});MBP.redraw()},
+ q(i,d){const l=POS.lines[i];if(l.sent&&n(l.qty)+d<n(l.sent)){say('This dish was already sent to the kitchen. Use Void from Orders & bills, or leave it.');return}l.qty=n(l.qty)+d;if(l.qty<=0)POS.lines.splice(i,1);MBP.redraw()},
+ async note(i){const v=await prm('Note for the kitchen (for example: no onions)',POS.lines[i].note||'');if(v===null||v===undefined)return;POS.lines[i].note=v;MBP.redraw()},
+ clear(){POS=blank();MBP.redraw()},
+ async persist(extra){const c=calc(posOrder()),old=POS.id?rows('rst_orders').find(x=>x._id==POS.id):null;
+  if(POS.type=='Dine-in'&&!POS.table){await say('Choose the table for this dine-in order.');return null}
+  if(!POS.lines.length)return null;
+  if(POS.type=='Dine-in'){const b=tableOrder(POS.table);if(b&&b._id!=POS.id){await say('Table '+POS.table+' already has an open order ('+b.no+'). Open it from Tables / floor view and add to it.');return null}}
+  if(POS.type=='Delivery'&&!String(POS.addr||'').trim()){await say('Enter the delivery address.');return null}
+  const rec={...(old||{}),no:old?old.no:nextNo('rst_orders','ORD'),date:old?old.date:td(),time:old?old.time:nowT(),type:POS.type,table:POS.table,cust:POS.cust,phone:POS.phone,addr:POS.addr,guests:POS.guests,waiter:POS.waiter||(old&&old.waiter)||'',lines:JSON.stringify(POS.lines),disc:POS.disc,discType:POS.discType,svcPct:posOrder().svcPct,delivery:posOrder().delivery,vatPct:vatPct(),sub:c.sub,discAmt:c.dsc,svcAmt:c.svc,vatAmt:c.vat,total:c.tot,status:old?old.status:'Open',kst:old?old.kst:'',note:POS.note,...(extra||{})};
+  await op('rst_orders','put',[rec]);const sv2=rows('rst_orders').find(x=>x.no==rec.no);POS.id=sv2._id;return sv2},
+ async save(){const o=await MBP.rp.persist();if(!o)return;await say('Order '+o.no+' saved'+(o.table?' on table '+o.table:'')+'. It stays open until it is paid.','Saved','ok');POS=blank();MBP.redraw()},
+ async send(){let o=await MBP.rp.persist();if(!o)return;const L=oLines(o),fresh=L.filter(l=>n(l.qty)>n(l.sent||0));
+  if(!fresh.length){await say('Everything on this order has already been sent to the kitchen.');return}
+  const kot=fresh.map(l=>({...l,qty:n(l.qty)-n(l.sent||0)}));L.forEach(l=>{l.sent=n(l.qty)});
+  o=await patchO(o._id,{lines:JSON.stringify(L),kst:'New',ksent:td()+' '+nowT()});POS.lines=L;
+  if(on('rst_kot',1))printKot(o,kot);
+  POS=blank();MBP.redraw()},
+ bill(){const o=posOrder();o.no=POS.id?(rows('rst_orders').find(x=>x._id==POS.id)||{}).no:'(draft)';o.date=td();o.time=nowT();printBill({...o,...calc(o)},[])},
+ async pay(){const o=await MBP.rp.persist();if(!o)return;await payDlg(o._id,true)}};
+const patchO=async(id,p)=>{const o=rows('rst_orders').find(x=>x._id==id);await op('rst_orders','put',[{...o,...p}]);return rows('rst_orders').find(x=>x._id==id)};
+
+/* ---- KOT and bill printing ---- */
+function printKot(o,L){printWin('KOT '+o.no,`<h2>KITCHEN ORDER</h2><div class="c big">${e(o.no)}</div><hr><div>${e(o.type)}${o.table?' | Table <b>'+e(o.table)+'</b>':''}</div><div>${dmy(o.date)} ${e(o.time||'')} | ${e(o.waiter||'')}</div>${o.cust?`<div>${e(o.cust)} ${e(o.phone||'')}</div>`:''}<hr><table>${L.map(l=>`<tr><td class="big">${l.qty} x</td><td class="big">${e(l.name)}${l.note?'<br><small>** '+e(l.note)+'</small>':''}</td></tr>`).join('')}</table><hr>${o.note?`<div>Note: ${e(o.note)}</div>`:''}`,RCCSS)}
+function printBill(o,pays){const s=DB.settings,c=calc(o),L=oLines(o).filter(l=>l.st!='Void');
+ printWin('Bill '+(o.no||''),`<h2>${e(s.co||'Restaurant')}</h2><div class="c">${e(s.addr1||s.addr||'')}<br>${s.phone?'Tel '+e(s.phone):''}${s.trn?' | TRN '+e(s.trn):''}</div><hr><div class="c big">${o.status=='Paid'?'TAX INVOICE / RECEIPT':'BILL'}</div><div>No: ${e(o.no||'')} | ${dmy(o.date)} ${e(o.time||'')}</div><div>${e(o.type)}${o.table?' | Table '+e(o.table):''}${o.waiter?' | '+e(o.waiter):''}</div>${o.cust?`<div>Customer: ${e(o.cust)} ${e(o.phone||'')}</div>`:''}<hr><table>${L.map(l=>`<tr><td colspan="2">${e(l.name)}</td></tr><tr><td>&nbsp;&nbsp;${l.qty} x ${f2(l.price)}</td><td class="r">${f2(n(l.qty)*n(l.price))}</td></tr>`).join('')}</table><hr><table><tr><td>Sub total</td><td class="r">${f2(c.sub)}</td></tr>${c.dsc?`<tr><td>Discount</td><td class="r">- ${f2(c.dsc)}</td></tr>`:''}${c.svc?`<tr><td>Service charge</td><td class="r">${f2(c.svc)}</td></tr>`:''}${c.dl?`<tr><td>Delivery</td><td class="r">${f2(c.dl)}</td></tr>`:''}${c.vat?`<tr><td>VAT ${n(o.vatPct)}%</td><td class="r">${f2(c.vat)}</td></tr>`:''}<tr><td class="big">TOTAL ${cs()}</td><td class="r big">${f2(c.tot)}</td></tr></table>${pays.length?`<hr><table>${pays.map(p=>`<tr><td>${e(p.m)}</td><td class="r">${f2(p.a)}</td></tr>`).join('')}${n(o.change)?`<tr><td>Change</td><td class="r">${f2(o.change)}</td></tr>`:''}</table>`:''}<hr><div class="c">${e(String(sv('rst_foot','Thank you! Please visit again.')))}</div>`,RCCSS)}
+
+/* ---- payment ---- */
+async function payDlg(id,fromPos){const o=rows('rst_orders').find(x=>x._id==id),c=calc(o),cl=rows('clients').map(x=>x.name).filter(Boolean);
+ const r=await formDlg({title:'Bill & pay - '+o.no,wide:560,sub:`${e(o.type)}${o.table?' | Table '+e(o.table):''} | Total <b>${f2(c.tot)} ${cs()}</b>`,
+  rec:{m1:'Cash',a1:c.tot,m2:'',a2:'',m3:'',a3:'',tendered:'',cust:o.cust||'',print:'Yes'},
+  head:[{k:'m1',l:'Payment 1',t:'sel',o:PAYS},{k:'a1',l:'Amount',t:'num'},{k:'m2',l:'Payment 2 (split bill)',t:'sel',o:PAYS,blank:1},{k:'a2',l:'Amount',t:'num'},{k:'tendered',l:'Cash given by customer (to work out change)',t:'num'},{k:'cust',l:'Customer account (needed for credit)',list:'cu'},{k:'print',l:'Print receipt',t:'sel',o:['Yes','No']}],
+  lists:{cu:cl},foot:st=>{const p=n(st.head.a1)+(st.head.m2?n(st.head.a2):0),ch=n(st.head.tendered)>0?R2(n(st.head.tendered)-(st.head.m1=='Cash'?n(st.head.a1):0)-(st.head.m2=='Cash'?n(st.head.a2):0)):0;return `<span>Total <b>${f2(c.tot)}</b></span><span>Paying <b>${f2(p)}</b></span><span style="color:${Math.abs(p-c.tot)<0.01?'#1e8e4e':'#b00020'}">Balance <b>${f2(c.tot-p)}</b></span>${ch>0?`<span>Change to return <b>${f2(ch)}</b></span>`:''}`},
+  on:(st,i,api)=>{if(i.k=='a1'&&st.head.m2)api.setHead('a2',R2(c.tot-n(st.head.a1)));if(i.k=='m2'&&st.head.m2&&!n(st.head.a2)){api.setHead('a1',R2(c.tot/2));api.setHead('a2',R2(c.tot-c.tot/2))}if(i.k=='m2'&&!st.head.m2){api.setHead('a1',c.tot);api.setHead('a2','')}},
+  btns:[{l:'Confirm payment',v:'ok',cls:'p'}],
+  validate:async st=>{const P=[[st.head.m1,n(st.head.a1)],[st.head.m2,st.head.m2?n(st.head.a2):0]].filter(x=>x[0]&&x[1]>0),t=P.reduce((a,x)=>a+x[1],0);if(Math.abs(t-c.tot)>0.01)return 'The payments add up to '+f2(t)+' but the bill is '+f2(c.tot)+'.';
+   if(P.some(x=>x[0].startsWith('Credit'))){const nm=String(st.head.cust||'').trim();if(!nm)return 'Choose or type the customer account for the credit part.';}return ''}});
+ if(!r)return;const h=r.head,pays=[[h.m1,n(h.a1)],[h.m2,h.m2?n(h.a2):0]].filter(x=>x[0]&&x[1]>0).map(x=>({m:x[0],a:R2(x[1])}));
+ const cash=pays.filter(p=>p.m=='Cash').reduce((a,p)=>a+p.a,0),change=n(h.tendered)>0?Math.max(0,R2(n(h.tendered)-cash)):0;
+ const cust=String(h.cust||'').trim()||o.cust||'';
+ const o2=await patchO(id,{status:'Paid',pay:JSON.stringify(pays),paid:c.tot,change,cust:pays.some(p=>p.m.startsWith('Credit'))?cust:o.cust,payTime:td()+' '+nowT(),total:c.tot,sub:c.sub,discAmt:c.dsc,svcAmt:c.svc,vatAmt:c.vat,kst:o.kst&&o.kst!='Served'?o.kst:(o.kst||'')});
+ await syncStock(o2);
+ if(h.print=='Yes')printBill({...o2,...c},pays);
+ if(fromPos)POS=blank();MBP.redraw()}
+/* stock goes down by recipe when a bill is paid */
+async function syncStock(o){const mv=[],dg=EK.defGd();
+ const old=(DB.stockmoves||[]).filter(m=>m.vchId==o._id).map(m=>m._id);if(old.length)await op('stockmoves','del',old);
+ if(o.status=='Paid'&&on('rst_stock',1))oLines(o).filter(l=>l.st!='Void').forEach(l=>{const m=menuItems().find(x=>x._id==l.id)||menuItems().find(x=>lc(x.name)==lc(l.name));if(!m)return;const q=n(l.qty),rc=recipe(m);
+  const add=(it,qty,type)=>MBP_alloc(it,it.godown||dg,qty).forEach(a=>mv.push({date:o.date,type,item:it.item,godown:it.godown||dg,batch:a.batch,mfg:a.mfg,exp:a.exp,qty:-a.qty,ref:o.no,note:'Restaurant order '+o.no+': '+m.name}));
+  if(rc.length)rc.forEach(r=>{const it=item(r.item);if(it&&it.kind!='Service')add(it,n(r.qty)*q,'Consumed')});
+  else if(m.stock){const it=item(m.stock);if(it&&it.kind!='Service')add(it,q*(n(m.sqty)||1),'Restaurant sale')}});
+ if(mv.length)await op('stockmoves','put',mv.map(m=>({...m,vchId:o._id,vchCol:'rst_orders'})))}
+const MBP_alloc=(it,gd,q)=>MBP.allocate(it,gd,q);
+
+/* ---- floor view ---- */
+function tableState(t){const o=tableOrder(t.name);if(o)return{s:o.status=='Billed'?'bill':'occ',o};
+ const rs=rows('rst_resv').find(r=>r.status=='Booked'&&r.date==td()&&lc(r.table)==lc(t.name));return rs?{s:'res',r:rs}:{s:'free'}}
+const mins=o=>{const d=new Date(o.date+'T'+(o.time||'00:00'));return Math.max(0,Math.round((Date.now()-d.getTime())/60000))};
+MBP.rf={open(name){const o=tableOrder(name);if(o)MBP.ro.load(o._id);else{POS=blank();POS.table=name;POS.type='Dine-in';show('rst_pos')}}};
+screens.rst_floor={html:()=>{const T=rows('rst_tables'),oo=openOrders(),off=oo.filter(o=>o.type!='Dine-in');
+ return `<h2>Tables / floor view</h2><p class="sub">Green = free, red = occupied, amber = bill printed, blue = reserved. Tap a table to take or open an order.</p><div class="bar"><button class="p" style="width:auto;margin:0" onclick="POS_new()">+ New order</button><button onclick="show('rst_tables');edit(-1)">+ Add table</button><button onclick="show('rst_resv');edit(-1)">+ Reservation</button></div>
+ <div class="mbp-floor">${T.map(t=>{const st=tableState(t);return `<button class="mbp-tbl ${st.s}" data-t="${e(t.name)}" onclick="MBP.rf.open(this.dataset.t)"><b>${e(t.name)}</b><small>${e(t.section||'')} | ${n(t.seats)} seats</small>${st.o?`<small><b>${f2(calc(st.o).tot)}</b> | ${mins(st.o)} min</small><small>${e(st.o.no)}${st.o.status=='Billed'?' (billed)':''}</small>`:st.r?`<small>${e(st.r.time||'')} ${e(st.r.name||'')}</small>`:'<small>Free</small>'}</button>`}).join('')||'<p class="m">No tables yet. Use Restaurant setup > "Create tables" or Table setup.</p>'}</div>
+ <h3>Takeaway / delivery / online in progress</h3><div class="w"><table><tr><th>Order</th><th>Type</th><th>Customer</th><th class="a">Total</th><th>Kitchen</th><th></th></tr>${off.map(o=>`<tr><td>${e(o.no)}</td><td>${e(o.type)}</td><td>${e(o.cust||'')} ${e(o.phone||'')}</td><td class="a">${f2(calc(o).tot)}</td><td>${e(o.kst||'')}</td><td class="a"><button onclick="MBP.ro.load('${o._id}')">Open</button></td></tr>`).join('')||'<tr><td colspan="6" class="m">None.</td></tr>'}</table></div>`}};
+window.POS_new=()=>{POS=blank();show('rst_pos')};
+screens.rst_pos={html:()=>{if(!menuItems().length)return `<h2>New order</h2><div class="mbp-step"><div class="bd"><b>Add your menu first</b><small>There are no dishes yet.</small></div><div class="ac"><button class="p" style="width:auto;margin:0" onclick="show('rst_menu_s');MBP.rm.edit()">Add a dish</button><button onclick="show('rst_setup')">Open Restaurant setup (sample menu)</button></div></div>`;
+ return `<div class="pos"><div class="menu"><h2 style="margin:0">New order ${POS.id?'<span class="pill y">editing '+e((rows('rst_orders').find(x=>x._id==POS.id)||{}).no||'')+'</span>':''}</h2>${menuPane()}</div><div class="tick" id="mbpTick">${ticket()}</div></div>`}};
+
+/* ---- orders & bills list ---- */
+const OQ={st:'Open',q:'',d:td()};
+MBP.ro={
+ load(id){const o=rows('rst_orders').find(x=>x._id==id);if(!o)return;POS={id:o._id,type:o.type,table:o.table||'',cust:o.cust||'',phone:o.phone||'',addr:o.addr||'',guests:o.guests||'',waiter:o.waiter||'',lines:oLines(o),disc:o.disc||0,discType:o.discType||'pct',note:o.note||'',cat:'All',q:''};show('rst_pos')},
+ pay:id=>payDlg(id,false),
+ prt(id){const o=rows('rst_orders').find(x=>x._id==id);printBill({...o,...calc(o)},JP(o.pay))},
+ async bill(id){const o=await patchO(id,{status:'Billed'});printBill({...o,...calc(o)},[]);MBP.redraw()},
+ async reopen(id){if(!await cfm('Reopen this paid order? Its payment and stock lines are removed.'))return;const o=await patchO(id,{status:'Open',pay:'',paid:'',change:''});await syncStock(o);MBP.redraw()},
+ async cancel(id){const why=await prm('Reason for cancelling this order','');if(why===null||why===undefined)return;const o=await patchO(id,{status:'Cancelled',cancelWhy:why});await syncStock(o);MBP.redraw()},
+ async del(id){if(!await cfm('Delete this order completely?'))return;await op('rst_orders','del',[id]);MBP.redraw()},
+ st(v){OQ.st=v;MBP.redraw()},d(v){OQ.d=v;MBP.redraw()},q(v){OQ.q=v;$('#mbpTb').innerHTML=ordList()}};
+const ordList=()=>{const q=lc(OQ.q);const L=rows('rst_orders').slice().reverse().filter(o=>(OQ.st=='All'||(OQ.st=='Open'?isOpen(o):o.status==OQ.st))&&(OQ.st=='Open'||!OQ.d||o.date==OQ.d)&&(!q||JSON.stringify(o).toLowerCase().includes(q)));
+ return `<div class="w"><table><tr><th>Order</th><th>Date</th><th>Type</th><th>Table</th><th>Customer</th><th>Items</th><th class="a">Total</th><th>Status</th><th></th></tr>${L.map(o=>`<tr><td><b>${e(o.no)}</b></td><td>${dmy(o.date)} ${e(o.time||'')}</td><td>${e(o.type)}</td><td>${e(o.table||'')}</td><td>${e(o.cust||'')} ${e(o.phone||'')}</td><td>${oLines(o).filter(l=>l.st!='Void').map(l=>l.qty+' '+e(l.name)).join(', ').slice(0,70)}</td><td class="a"><b>${f2(calc(o).tot)}</b></td><td><span class="pill ${o.status=='Paid'?'g':o.status=='Cancelled'?'r':'y'}">${o.status}</span>${o.posted?' <span class="pill b">posted</span>':''}</td><td class="a">${isOpen(o)?`<button onclick="MBP.ro.load('${o._id}')">Open</button><button class="p" style="width:auto;margin:0" onclick="MBP.ro.pay('${o._id}')">Pay</button><button onclick="MBP.ro.bill('${o._id}')">Bill</button><button onclick="MBP.ro.cancel('${o._id}')">Cancel</button>`:o.status=='Paid'?`<button onclick="MBP.ro.prt('${o._id}')">Receipt</button>${o.posted?'':`<button onclick="MBP.ro.reopen('${o._id}')">Reopen</button>`}`:''}${isAdm()&&!o.posted?`<button onclick="MBP.ro.del('${o._id}')" aria-label="Delete">\u2715</button>`:''}</td></tr>`).join('')||'<tr><td colspan="9" class="m">No orders.</td></tr>'}</table></div><p class="m">${L.length} orders | paid total ${f2(L.filter(o=>o.status=='Paid').reduce((a,o)=>a+n(o.total),0))} ${cs()}</p>`};
+screens.rst_orders_s={html:()=>`<h2>Orders & bills</h2><p class="sub">Every order: open, billed, paid or cancelled.</p><div class="bar"><button class="p" style="width:auto;margin:0" onclick="POS_new()">+ New order</button><input placeholder="Search" value="${e(OQ.q)}" oninput="MBP.ro.q(this.value)">${OQ.st=='Open'?'':`<label>Date <input type="date" value="${OQ.d}" onchange="MBP.ro.d(this.value)"></label>`}</div><div class="tabs">${['Open','Paid','Cancelled','All'].map(s=>`<button class="${OQ.st==s?'on':''}" onclick="MBP.ro.st('${s}')">${s}</button>`).join('')}</div><div id="mbpTb">${ordList()}</div>`};
+
+/* ---- kitchen display ---- */
+const KST=['New','Preparing','Ready'];
+const KF={st:'All'};
+MBP.rk={async adv(id,to){await patchO(id,{kst:to,kupd:td()+' '+nowT()});MBP.redraw()},st(v){KF.st=v;MBP.redraw()}};
+screens.rst_kds={html:()=>{const O=rows('rst_orders').filter(o=>isOpen(o)&&o.kst&&o.kst!='Served'),stations=['All'].concat([...new Set(menuItems().map(m=>m.station||'Kitchen'))]);
+ const col=k=>O.filter(o=>o.kst==k).sort((a,b)=>String(a.ksent||'').localeCompare(String(b.ksent||''))).map(o=>{const L=oLines(o).filter(l=>l.st!='Void'&&n(l.sent)>0&&(KF.st=='All'||(l.station||'Kitchen')==KF.st));if(!L.length)return '';const m=mins(o);
+  return `<div class="mbp-tk ${m>25?'late':m>12?'mid':''}"><div class="hd"><b>${e(o.no)}</b><span>${m} min</span></div><small>${e(o.type)}${o.table?' | Table <b>'+e(o.table)+'</b>':''} ${o.cust?'| '+e(o.cust):''}</small><ul>${L.map(l=>`<li><b>${l.sent} x</b> ${e(l.name)}${l.note?`<br><small>** ${e(l.note)}</small>`:''}</li>`).join('')}</ul>${o.note?`<small>Note: ${e(o.note)}</small><br>`:''}${o.kst=='New'?`<button class="p" style="width:100%" onclick="MBP.rk.adv('${o._id}','Preparing')">Start cooking</button>`:o.kst=='Preparing'?`<button class="p" style="width:100%" onclick="MBP.rk.adv('${o._id}','Ready')">Ready</button>`:`<button class="p" style="width:100%" onclick="MBP.rk.adv('${o._id}','Served')">Served</button>`}</div>`}).join('')||'<p class="m">Nothing here.</p>';
+ return `<h2>Kitchen display</h2><p class="sub">Orders sent from the POS appear here. This screen refreshes by itself.</p><div class="tabs">${stations.map(s=>`<button class="${KF.st==s?'on':''}" data-s="${e(s)}" onclick="MBP.rk.st(this.dataset.s)">${e(s)}</button>`).join('')}</div><div class="mbp-kds"><div><h3>New (${O.filter(o=>o.kst=='New').length})</h3>${col('New')}</div><div><h3>Preparing (${O.filter(o=>o.kst=='Preparing').length})</h3>${col('Preparing')}</div><div><h3>Ready to serve (${O.filter(o=>o.kst=='Ready').length})</h3>${col('Ready')}</div></div>`},
+ init:()=>{MBP._kn=rows('rst_orders').filter(o=>o.kst=='New').length}};
+setInterval(()=>{if(!(window.SRV&&!window.TOK)&&['rst_kds','rst_floor'].includes(cur)){const d=$('#dlg');if(d&&d.open)return;
+ if(cur=='rst_kds'){const k=rows('rst_orders').filter(o=>o.kst=='New').length;if(k>(MBP._kn||0))try{const a=new (window.AudioContext||window.webkitAudioContext)(),o=a.createOscillator();o.connect(a.destination);o.frequency.value=880;o.start();setTimeout(()=>o.stop(),250)}catch(x){}MBP._kn=k}
+ MBP.redraw()}},6000);
+
+/* ---- reports ---- */
+const RR={from:td(),to:td()};
+const paid=()=>rows('rst_orders').filter(o=>o.status=='Paid'&&o.date>=RR.from&&o.date<=RR.to);
+MBP.rr={set(k,v){RR[k]=v;MBP.redraw()},csv(){csvOut('restaurant-sales',['Order','Date','Time','Type','Table','Customer','Waiter','Sub total','Discount','Service','VAT','Total','Payment'],paid().map(o=>{const c=calc(o);return[o.no,o.date,o.time,o.type,o.table,o.cust,o.waiter,c.sub,c.dsc,c.svc,c.vat,c.tot,JP(o.pay).map(p=>p.m+' '+p.a).join(' + ')]}))}};
+const grp=(L,fn)=>{const m={};L.forEach(o=>{const k=fn(o);(m[k]=m[k]||[]).push(o)});return Object.entries(m)};
+screens.rst_rep={html:()=>{const L=paid(),T=L.reduce((a,o)=>{const c=calc(o);return{s:a.s+c.sub,d:a.d+c.dsc,v:a.v+c.vat,t:a.t+c.tot,sv:a.sv+c.svc,g:a.g+n(o.guests)}},{s:0,d:0,v:0,t:0,sv:0,g:0});
+ const items={};L.forEach(o=>oLines(o).filter(l=>l.st!='Void').forEach(l=>{const m=menuItems().find(x=>x._id==l.id)||{},it=items[l.name]||(items[l.name]={q:0,r:0,c:0,cat:l.cat||m.cat||''});it.q+=n(l.qty);it.r+=n(l.qty)*n(l.price);it.c+=n(l.qty)*recCost(m)}));
+ const top=Object.entries(items).sort((a,b)=>b[1].r-a[1].r),byCat={};top.forEach(([k,v])=>{byCat[v.cat||'Other']=(byCat[v.cat||'Other']||0)+v.r});
+ const hrs=Array(24).fill(0);L.forEach(o=>{hrs[+String(o.time||'0:0').split(':')[0]||0]+=calc(o).tot});const hm=Math.max(1,...hrs);
+ const pays={};L.forEach(o=>JP(o.pay).forEach(p=>pays[p.m]=(pays[p.m]||0)+n(p.a)));
+ return `<h2>Restaurant reports</h2><p class="sub">Paid orders in the period.</p><div class="bar"><label>From <input type="date" value="${RR.from}" onchange="MBP.rr.set('from',this.value)"></label><label>To <input type="date" value="${RR.to}" onchange="MBP.rr.set('to',this.value)"></label><button onclick="MBP.rr.csv()">Export CSV</button><button onclick="print()">Print</button></div>
+ <div class="mbp-k"><div class="good"><b>${f2(T.t)}</b><small>total sales incl. VAT (${cs()})</small></div><div><b>${L.length}</b><small>orders</small></div><div><b>${L.length?f2(T.t/L.length):'-'}</b><small>average bill</small></div><div><b>${f2(T.v)}</b><small>VAT collected</small></div><div><b>${f2(T.sv)}</b><small>service charge</small></div><div><b>${f2(T.d)}</b><small>discounts given</small></div><div><b>${T.g||'-'}</b><small>guests</small></div></div>
+ <h3>Sales by type</h3><div class="w"><table>${grp(L,o=>o.type).map(([k,a])=>`<tr><td>${e(k)}</td><td class="a">${a.length} orders</td><td class="a">${f2(a.reduce((s,o)=>s+calc(o).tot,0))}</td></tr>`).join('')||'<tr><td class="m">No sales.</td></tr>'}</table></div>
+ <h3>Payment methods</h3><div class="w"><table>${Object.entries(pays).map(([k,v])=>`<tr><td>${e(k)}</td><td class="a">${f2(v)}</td></tr>`).join('')||'<tr><td class="m">-</td></tr>'}</table></div>
+ <h3>Sales by category</h3><div class="w"><table>${Object.entries(byCat).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<tr><td>${e(k)}</td><td class="a">${f2(v)}</td><td style="width:40%"><div class="mbp-bar"><i style="width:${Math.round(v/Math.max(...Object.values(byCat))*100)}%"></i></div></td></tr>`).join('')||'<tr><td class="m">-</td></tr>'}</table></div>
+ <h3>Best sellers and food cost</h3><div class="w"><table><tr><th>Dish</th><th>Category</th><th class="a">Qty</th><th class="a">Sales</th><th class="a">Food cost</th><th class="a">Margin</th></tr>${top.slice(0,25).map(([k,v])=>`<tr><td>${e(k)}</td><td>${e(v.cat)}</td><td class="a">${v.q}</td><td class="a">${f2(v.r)}</td><td class="a">${v.c?f2(v.c):''}</td><td class="a">${v.c?f2(v.r-v.c)+' ('+R2((v.r-v.c)/v.r*100)+'%)':''}</td></tr>`).join('')||'<tr><td colspan="6" class="m">-</td></tr>'}</table></div>
+ <h3>Sales by waiter</h3><div class="w"><table>${grp(L,o=>o.waiter||'-').map(([k,a])=>`<tr><td>${e(k)}</td><td class="a">${a.length} orders</td><td class="a">${f2(a.reduce((s,o)=>s+calc(o).tot,0))}</td></tr>`).join('')||'<tr><td class="m">-</td></tr>'}</table></div>
+ <h3>Sales by hour</h3><div class="w"><table>${hrs.map((v,h)=>v?`<tr><td>${pad(h)}:00</td><td class="a">${f2(v)}</td><td style="width:50%"><div class="mbp-bar"><i style="width:${Math.round(v/hm*100)}%"></i></div></td></tr>`:'').join('')||'<tr><td class="m">-</td></tr>'}</table></div>`}};
+
+/* ---- post a day to the books ---- */
+const PD={d:td()};
+async function ensureParty(name){if(!rows('clients').some(c=>lc(c.name)==lc(name)))await op('clients','put',[{name,status:'Active',site:'Restaurant'}])}
+const uniqNo=(col,no)=>{let k=no,i=1;while(rows(col).some(x=>lc(x.no)==lc(k)))k=no+'-'+(++i);return k};
+MBP.rd={d(v){PD.d=v;MBP.redraw()},async post(){
+ const L=rows('rst_orders').filter(o=>o.status=='Paid'&&o.date==PD.d&&!o.posted);if(!L.length){await say('There are no paid, unposted orders on '+dmy(PD.d)+'.');return}
+ const credit=L.filter(o=>JP(o.pay).some(p=>p.m.startsWith('Credit'))),cashOrders=L.filter(o=>!credit.includes(o));
+ if(!await cfm('Post '+L.length+' orders of '+dmy(PD.d)+' to the accounts?\n\nA sales invoice and the receipts are created. These orders are then locked.'))return;
+ const party=walkParty();await ensureParty(party);const done=[];
+ if(cashOrders.length){let tx=0,vat=0,tot=0;const pm={};cashOrders.forEach(o=>{const c=calc(o);tx+=c.tx;vat+=c.vat;tot+=c.tot;JP(o.pay).forEach(p=>pm[p.m]=(pm[p.m]||0)+n(p.a))});tx=R2(tx);vat=R2(vat);tot=R2(tot);
+  const no=uniqNo('invoices','POS-'+PD.d.replace(/-/g,'')),rate=vatPct();
+  await op('invoices','put',[{no,type:'Sales (to client)',party,date:PD.d,due:PD.d,desc:'Restaurant sales '+dmy(PD.d)+' ('+cashOrders.length+' orders)',amt:String(tx),vatx:vat>0?'Yes':'No',vat:String(vat),tot:String(tot),status:'Paid',pd:PD.d,job:'Restaurant POS',terms:'Cash / card sale',mode:'Accounting-wise',lines:JSON.stringify({d:0,rows:[{desc:'Food & beverage sales (POS day summary)',unit:tx,qty:1}]})}]);
+  for(const [m,a] of Object.entries(pm)){const amt=R2(a);if(!(amt>0))continue;const code=m.startsWith('Cash')?'CASH':m.startsWith('Card')?'CARD':'ONLINE';
+   await op('receipts','put',[{no:uniqNo('receipts','RCT-'+PD.d.replace(/-/g,'')+'-'+code),date:PD.d,party,inv:no,vatx:'No',taxable:String(amt),vat:'0',amt:String(amt),pay:m.startsWith('Cash')?'Cash':m.startsWith('Card')?'Card':'Bank transfer',ref:'Restaurant POS '+dmy(PD.d)}])}
+  cashOrders.forEach(o=>done.push([o._id,no]));}
+ for(const o of credit){const c=calc(o),cust=o.cust||party;await ensureParty(cust);const no=uniqNo('invoices','RST-'+o.no.replace(/\D/g,''));
+  const pay=JP(o.pay),cr=pay.filter(p=>p.m.startsWith('Credit')).reduce((a,p)=>a+n(p.a),0),paidNow=R2(c.tot-cr);
+  await op('invoices','put',[{no,type:'Sales (to client)',party:cust,date:o.date,due:o.date,desc:'Restaurant order '+o.no,amt:String(c.tx),vatx:c.vat>0?'Yes':'No',vat:String(c.vat),tot:String(c.tot),status:paidNow>0?'Partially paid':'Unpaid',job:'Restaurant POS',mode:'Accounting-wise',lines:JSON.stringify({d:0,rows:oLines(o).filter(l=>l.st!='Void').map(l=>({desc:l.name,unit:n(l.price),qty:n(l.qty)}))})}]);
+  for(const p of pay.filter(p=>!p.m.startsWith('Credit'))){await op('receipts','put',[{no:uniqNo('receipts','RCT-'+o.no.replace(/\D/g,'')+'-'+p.m.slice(0,3).toUpperCase()),date:o.date,party:cust,inv:no,vatx:'No',taxable:String(p.a),vat:'0',amt:String(p.a),pay:p.m.startsWith('Cash')?'Cash':p.m.startsWith('Card')?'Card':'Bank transfer',ref:'Restaurant '+o.no}])}
+  done.push([o._id,no])}
+ for(const [id,no] of done)await patchO(id,{posted:no});
+ await op('rst_posts','put',[{date:PD.d,inv:[...new Set(done.map(x=>x[1]))].join(', '),orders:String(L.length),total:String(R2(L.reduce((a,o)=>a+calc(o).tot,0)))}]);
+ await say('Posted '+L.length+' orders to the accounts:\n'+[...new Set(done.map(x=>x[1]))].join(', '),'Done','ok');MBP.redraw()}};
+screens.rst_day={html:()=>{const L=rows('rst_orders').filter(o=>o.status=='Paid'&&o.date==PD.d),un=L.filter(o=>!o.posted),open=rows('rst_orders').filter(o=>isOpen(o)&&o.date==PD.d),pm={};un.forEach(o=>JP(o.pay).forEach(p=>pm[p.m]=(pm[p.m]||0)+n(p.a)));const T=un.reduce((a,o)=>{const c=calc(o);return{x:a.x+c.tx,v:a.v+c.vat,t:a.t+c.tot}},{x:0,v:0,t:0});
+ return `<h2>Post day to accounts</h2><p class="sub">End of day: creates one sales invoice and the cash / card / online receipts, so VAT, profit and loss, and the balance sheet include your restaurant sales. Orders paid on customer credit get their own invoice.</p><div class="bar"><label>Date <input type="date" value="${PD.d}" onchange="MBP.rd.d(this.value)"></label><button class="p" style="width:auto;margin:0" onclick="MBP.rd.post()" ${un.length?'':'disabled'}>Post ${un.length} orders</button></div>${open.length?`<p style="color:#b26a00"><b>${open.length}</b> order(s) are still open on this date. Collect payment first, or they are left out.</p>`:''}
+ <div class="mbp-k"><div><b>${un.length}</b><small>paid, not yet posted</small></div><div><b>${f2(T.x)}</b><small>sales excl. VAT</small></div><div><b>${f2(T.v)}</b><small>VAT</small></div><div class="good"><b>${f2(T.t)}</b><small>total (${cs()})</small></div></div>
+ <div class="w"><table><tr><th>Payment method</th><th class="a">Amount</th></tr>${Object.entries(pm).map(([k,v])=>`<tr><td>${e(k)}</td><td class="a">${f2(v)}</td></tr>`).join('')||'<tr><td colspan="2" class="m">Nothing to post.</td></tr>'}</table></div>
+ <h3>Already posted</h3><div class="w"><table><tr><th>Date</th><th>Invoice</th><th class="a">Orders</th><th class="a">Total</th></tr>${rows('rst_posts').slice().reverse().slice(0,15).map(p=>`<tr><td>${dmy(p.date)}</td><td>${e(p.inv)}</td><td class="a">${e(p.orders)}</td><td class="a">${f2(p.total)}</td></tr>`).join('')||'<tr><td colspan="4" class="m">-</td></tr>'}</table></div>`}};
+
+/* ---- setup ---- */
+const SAMPLE=[['Starters','Hummus',18,'Kitchen'],['Starters','Fattoush salad',20,'Kitchen'],['Starters','Chicken soup',16,'Kitchen'],['Main course','Chicken biryani',32,'Kitchen'],['Main course','Grilled chicken plate',38,'Grill'],['Main course','Beef burger with fries',36,'Grill'],['Main course','Margherita pizza',34,'Kitchen'],['Desserts','Chocolate cake',18,'Bakery'],['Desserts','Ice cream scoop',10,'Bakery'],['Drinks','Water bottle',3,'No preparation'],['Drinks','Fresh orange juice',14,'Bar / drinks'],['Drinks','Tea',6,'Bar / drinks'],['Drinks','Coffee',10,'Bar / drinks']];
+MBP.rs={async tables(){const k=await prm('How many tables do you want to create?','10');if(!k)return;const c=Math.min(100,Math.max(1,Math.floor(n(k))));const have=new Set(rows('rst_tables').map(t=>lc(t.name)));const a=[];for(let i=1;i<=c;i++){const nm='T'+i;if(!have.has(lc(nm)))a.push({name:nm,section:'Indoor',seats:'4',notes:''})}if(a.length)await op('rst_tables','put',a);MBP.redraw()},
+ async sample(){if(menuItems().length&&!await cfm('You already have menu items. Add the sample dishes as well?'))return;const have=new Set(menuItems().map(m=>lc(m.name)));await op('rst_menu','put',SAMPLE.filter(s=>!have.has(lc(s[1]))).map(s=>({cat:s[0],name:s[1],price:String(s[2]),station:s[3],avail:'Yes',recipe:'[]',sqty:1})));MBP.redraw()},
+ async opt(k,v){await fSet(k,v);MBP.redraw()},
+ async num(k,v){await fSet(k,v);MBP.redraw()},
+ async stores(){const have=new Set(rows('godowns').map(g=>lc(g.name))),add=['Kitchen store','Bar store','Dry store'].filter(x=>!have.has(lc(x)));if(add.length)await op('godowns','put',add.map(name=>({name,addr:'',note:'Restaurant store'})));MBP.redraw()}};
+screens.rst_setup={html:()=>{const T=rows('rst_tables').length,Mi=menuItems().length,rc=menuItems().filter(m=>recipe(m).length||m.stock).length,gd=rows('godowns').length,iv=rows('inventory').length;
+ const step=(i,ok,t,s,b)=>`<div class="mbp-step${ok?' done':''}"><div class="no">${ok?'\u2713':i}</div><div class="bd"><b>${t}</b><small>${s}</small></div><div class="ac">${b}</div></div>`;
+ const fld=(k,l,v,h)=>`<label>${l}<input type="number" step="any" value="${e(v)}" onchange="MBP.rs.num('${k}',this.value)"></label><small class="m" style="margin-bottom:6px">${h}</small>`;
+ return `<h2>Restaurant setup</h2><p class="sub">Follow these steps once. Your existing customers, suppliers, stock, invoices and settings are not touched.</p>
+ ${step(1,T>0,'Tables',T+' tables.','<button onclick="MBP.rs.tables()">Create tables</button><button onclick="show(\'rst_tables\')">Table setup</button>')}
+ ${step(2,Mi>0,'Menu',Mi+' dishes and drinks, with categories and prices.','<button onclick="MBP.rs.sample()">Load sample menu</button><button onclick="show(\'rst_menu_s\');MBP.rm.edit()">Add a dish</button>')}
+ ${step(3,iv>0,'Ingredients in stock items','Add ingredients (flour, chicken, rice...) as Stock items and receive them with a Purchase / Receipt note.','<button onclick="show(\'inventory\')">Stock items</button><button onclick="MBP.rs.stores()">Create Kitchen / Bar / Dry stores</button>')}
+ ${step(4,rc>0,'Recipes',rc+' of '+Mi+' dishes have a recipe or a linked stock item. This makes stock go down automatically and shows food cost %.','<button onclick="show(\'rst_menu_s\')">Menu & recipes</button>')}
+ ${step(5,sv('rst_svc','')!==''||sv('rst_vat','')!=='','Tax, service charge and printing','Set how bills are calculated.','')}
+ <div class="card fcard" style="max-width:620px">${fld('rst_svc','Service charge % on dine-in bills',svcPct(),'0 = no service charge.')}${fld('rst_vat','VAT % on restaurant bills',vatPct(),'Starts from the VAT rate in Configuration. Change only if restaurant sales use another rate.')}${fld('rst_delfee','Delivery charge (per delivery order)',n(sv('rst_delfee',0)),'0 = free delivery.')}
+ <label class="sw"><input type="checkbox" ${on('rst_kot',1)?'checked':''} onchange="MBP.rs.opt('rst_kot',this.checked?1:0)"><span class="sl"></span><span class="st"><b>Print kitchen order (KOT) when sent</b><small>Opens the print window for an 80 mm printer.</small></span></label>
+ <label class="sw"><input type="checkbox" ${on('rst_stock',1)?'checked':''} onchange="MBP.rs.opt('rst_stock',this.checked?1:0)"><span class="sl"></span><span class="st"><b>Reduce stock by recipe when a bill is paid</b><small>Uses the ingredients entered in Menu & recipes.</small></span></label>
+ <label>Name used for walk-in sales in the accounts<input value="${e(walkParty())}" onchange="MBP.rs.opt('rst_party',this.value)"></label>
+ <label>Footer line on receipts<input value="${e(sv('rst_foot','Thank you! Please visit again.'))}" onchange="MBP.rs.opt('rst_foot',this.value)"></label></div>
+ <p class="m">Daily routine: take orders in New order (POS) > kitchen sees them in Kitchen display > Bill & pay > at closing use Post day to accounts.</p>`}};
+})();
+
+/* ------------------- ITEM-WISE / ACCOUNTING-WISE SALES AND PURCHASE ------------------- */
+(function(){
+const {n,R2,lc,e,rows,JP,td,dmy,formDlg,csvOut,screens,A4CSS,coHead,printWin}=MBP;
+const f2=N,cs=()=>DB.settings.cur||'AED';
+const IW='Item-wise',AW='Accounting-wise';
+
+/* a new "Entry mode" choice on the invoice form (older invoices count as item-wise) */
+{const f=M.invoices.f,k=f.findIndex(a=>a[0]=='type'),a=['mode','Entry mode','sel',[IW,AW]];if(!f.some(x=>x[0]=='mode'))f.splice(k<0?f.length:k+1,0,a)}
+
+/* accounting-wise vouchers never move stock */
+if(window.EK&&EK.post){const _p=EK.post;EK.post=async function(kind,data){
+ if(kind=='put'){const ac=data.filter(o=>o.mode==AW),it=data.filter(o=>o.mode!=AW);
+  if(ac.length){const ids=ac.map(o=>o._id).filter(Boolean);if(ids.length)await _p('del',ids)}
+  if(it.length)return _p(kind,it);return}
+ return _p.apply(this,arguments)}}
+
+/* adapt the line table of the invoice form to the chosen mode */
+function applyMode(){const d=$('#dlg'),sel=d&&d.querySelector('select[name="mode"]');if(!sel)return;
+ const box=(d.querySelector('[data-k="desc"]')||{}).closest&&d.querySelector('[data-k="desc"]').closest('table')?d.querySelector('[data-k="desc"]').closest('table').parentElement:null;
+ const isB=String((d.querySelector('select[name="type"]')||{}).value||'').startsWith('Bill');
+ let hint=d.querySelector('#mbpModeHint');if(!hint){hint=document.createElement('small');hint.id='mbpModeHint';hint.className='m';sel.parentElement.appendChild(hint)}
+ const ac=sel.value==AW;
+ hint.textContent=ac?'Accounting-wise: enter ledger / account names and amounts only (for example '+(isB?'Purchase A/c, Freight inward':'Sales A/c, Service income')+'). No stock is moved.':'Item-wise: choose stock items with quantity and rate. Stock goes '+(isB?'in':'out')+' automatically from the godown you choose.';
+ if(!box)return;
+ const tune=()=>{const t=box.querySelector('table');if(!t)return;const th=[...t.rows[0].cells];
+  const idx=s=>th.findIndex(c=>c.textContent.trim().startsWith(s));
+  const gi=idx('Godown'),qi=idx('Qty'),ui=idx('Unit price'),di=idx('Description');
+  if(th[di]&&!th[di].dataset.o)th[di].dataset.o=th[di].textContent;if(th[ui]&&!th[ui].dataset.o)th[ui].dataset.o=th[ui].textContent;
+  if(th[di])th[di].textContent=ac?'Ledger / account':th[di].dataset.o;if(th[ui])th[ui].textContent=ac?'Amount':th[ui].dataset.o;
+  [...t.rows].forEach(r=>{[gi,qi].forEach(i=>{if(i>=0&&r.cells[i]&&r.cells[i].tagName)r.cells[i].style.display=ac?'none':''})});
+  if(ac)t.querySelectorAll('[data-k="qty"]').forEach(x=>{if(!x.value||+x.value!=1){x.value='1';x.dispatchEvent(new Event('input',{bubbles:true}))}});
+  const dl=box.querySelector('#ilDesc');if(dl){if(!dl.dataset.o)dl.dataset.o=dl.innerHTML;
+   dl.innerHTML=ac?[...new Set((DB.ledgers||[]).filter(l=>(window.PLX||[]).includes(l.grp)).map(l=>l.name).concat(isB?['Purchase A/c','Freight inward','Customs duty','Other direct expenses']:['Sales A/c','Service income','Other income','Freight outward']))].map(x=>`<option value="${e(x)}">`).join(''):dl.dataset.o}};
+ tune();
+ if(!box._mbpObs){box._mbpObs=new MutationObserver(()=>{obs.disconnect();try{tune()}finally{obs.observe(box,{childList:true})}});var obs=box._mbpObs;obs.observe(box,{childList:true})}
+ box._mbpTune=tune}
+const _edit=edit;
+edit=function(i,pre){const r=_edit.apply(this,arguments);
+ try{if(cur=='invoices'){const d=$('#dlg'),sel=d.querySelector('select[name="mode"]');if(sel){if(i>=0&&!DB.invoices[i].mode)sel.value=IW;
+  sel.addEventListener('change',()=>{const d2=$('#dlg');const dd=d2.querySelector('[data-k="desc"]');const b=dd&&dd.closest('table')?dd.closest('table').parentElement:null;applyMode();if(b&&b._mbpTune)b._mbpTune()});
+  const ty=d.querySelector('select[name="type"]');if(ty)ty.addEventListener('change',()=>setTimeout(applyMode,30));setTimeout(applyMode,0)}}}catch(x){console.error(x)}
+ return r};
+
+/* Sales voucher / Purchase voucher entries: choose the way of entry first */
+['v_sale','v_purch'].forEach(k=>{screens[k]={html:()=>'',init:()=>{}}});
+const _r=render;
+async function chooser(sale){const r=await formDlg({title:(sale?'Sales':'Purchase')+' voucher - how do you want to enter it?',wide:560,
+  sub:'<b>Item-wise</b>: stock items, quantity, rate and godown; stock updates automatically.<br><b>Accounting-wise</b>: ledger / account and amount only; no stock.',
+  head:[{k:'mode',l:'Entry mode',t:'sel',o:[IW,AW]}],rec:{mode:IW},btns:[{l:'Continue',v:'ok',cls:'p'}]});
+ if(!r)return;cur='invoices';render();buildNav();edit(-1,{type:sale?'Sales (to client)':'Bill (from service provider)',mode:r.head.mode})}
+MBP.vch=chooser;
+screens.v_sale.html=()=>{setTimeout(()=>chooser(true),0);return '<h2>Sales voucher</h2><p class="sub">Choose the entry mode in the box that opened.</p>'};
+screens.v_purch.html=()=>{setTimeout(()=>chooser(false),0);return '<h2>Purchase voucher</h2><p class="sub">Choose the entry mode in the box that opened.</p>'};
+
+/* ---- Sales & purchase register ---- */
+const R={kind:'Sales',view:'item',from:td().slice(0,8)+'01',to:td(),party:'',q:''};
+const dim=d=>{const m=String(d||td()).slice(0,7);return new Date(+m.slice(0,4),+m.slice(5,7),0).getDate()};
+const lineAmt=(l,D)=>(l.tot!==undefined&&l.tot!==null&&l.tot!=='')?n(l.tot):Math.floor((n(l.unit)*n(l.qty)-(D?n(l.abs)*n(l.unit)/D:0))*100+1e-6)/100;
+const vatOf=r=>r.vatx=='No'?0:(r.vat!==undefined&&r.vat!==null&&r.vat!==''?n(r.vat):n(r.amt)*n(DB.settings.vat)/100);
+const vouchers=()=>{const q=lc(R.q);return rows('invoices').filter(r=>String(r.type||'').startsWith(R.kind=='Sales'?'Sales':'Bill')&&r.status!='Cancelled'&&!r.cancelled&&String(r.date||'')>=R.from&&String(r.date||'')<=R.to&&(!R.party||lc(r.party)==lc(R.party))&&(!q||JSON.stringify(r).toLowerCase().includes(q)))};
+const linesOf=r=>{let o={};try{o=typeof r.lines=='string'?JSON.parse(r.lines||'{}'):(r.lines||{})}catch(x){}const L=Array.isArray(o.rows)?o.rows.filter(l=>l.desc||n(l.unit)):[];const D=o.d||dim(r.date);
+ if(!L.length)return[{desc:r.desc||'(no lines)',qty:1,rate:n(r.amt),amt:n(r.amt)}];return L.map(l=>({desc:l.desc,qty:n(l.qty),rate:n(l.unit),amt:lineAmt(l,D)}))};
+function itemData(){const V=vouchers(),det=[],sum={};V.forEach(r=>{const L=linesOf(r),tot=L.reduce((a,l)=>a+l.amt,0)||1,vt=vatOf(r);L.forEach(l=>{const x={date:r.date,no:r.no,party:r.party,item:l.desc||'-',qty:l.qty,rate:l.rate,amt:l.amt,vat:R2(vt*l.amt/tot),mode:r.mode==AW?AW:IW};det.push(x);
+  if(x.mode==IW){const s=sum[x.item]||(sum[x.item]={item:x.item,qty:0,amt:0,vat:0,n:new Set()});s.qty+=x.qty;s.amt+=x.amt;s.vat+=x.vat;s.n.add(r.no)}})});
+ return{det,sum:Object.values(sum).sort((a,b)=>b.amt-a.amt)}}
+function acctData(){return vouchers().map(r=>{const t=n(r.amt),v=vatOf(r);return{date:r.date,no:r.no,party:r.party,led:linesOf(r).map(l=>l.desc).filter(Boolean).slice(0,3).join(', '),amt:t,vat:R2(v),tot:R2(t+v),mode:r.mode==AW?AW:IW,st:r.status||''}}).sort((a,b)=>String(a.date).localeCompare(String(b.date)))}
+MBP.rg={set(k,v){R[k]=v;MBP.redraw()},q(v){R.q=v;$('#mbpTb').innerHTML=body()},
+ csv(){if(R.view=='item'){const d=itemData();csvOut(R.kind+'-register-itemwise',['Date','Voucher','Party','Item','Qty','Rate','Amount','VAT','Entry mode'],d.det.map(x=>[x.date,x.no,x.party,x.item,x.qty,x.rate,x.amt,x.vat,x.mode]))}
+  else csvOut(R.kind+'-register-accounting',['Date','Voucher','Party','Ledger / description','Taxable','VAT','Total','Entry mode','Status'],acctData().map(x=>[x.date,x.no,x.party,x.led,x.amt,x.vat,x.tot,x.mode,x.st]))}};
+function body(){if(R.view=='item'){const d=itemData();const T=d.sum.reduce((a,s)=>({q:a.q+s.qty,m:a.m+s.amt,v:a.v+s.vat}),{q:0,m:0,v:0});
+  return `<h3>By item</h3><div class="w"><table><tr><th>Item</th><th class="a">Quantity</th><th class="a">Average rate</th><th class="a">Amount</th><th class="a">VAT</th><th class="a">Vouchers</th><th class="a">In stock now</th></tr>${d.sum.map(s=>{const it=EK.item(s.item);return `<tr><td>${e(s.item)}</td><td class="a">${f2(s.qty)}</td><td class="a">${s.qty?f2(s.amt/s.qty):''}</td><td class="a">${f2(s.amt)}</td><td class="a">${f2(s.vat)}</td><td class="a">${s.n.size}</td><td class="a">${it&&it.kind!='Service'?f2(EK.stockOf(it)):''}</td></tr>`}).join('')||'<tr><td colspan="7" class="m">No item-wise vouchers in this period.</td></tr>'}<tr><th>Total</th><th class="a">${f2(T.q)}</th><th></th><th class="a">${f2(T.m)}</th><th class="a">${f2(T.v)}</th><th></th><th></th></tr></table></div>
+  <h3>Voucher lines</h3><div class="w"><table><tr><th>Date</th><th>Voucher</th><th>Party</th><th>Item / ledger</th><th class="a">Qty</th><th class="a">Rate</th><th class="a">Amount</th><th class="a">VAT</th><th>Mode</th></tr>${d.det.map(x=>`<tr><td>${dmy(x.date)}</td><td>${e(x.no)}</td><td>${e(x.party)}</td><td>${e(x.item)}</td><td class="a">${x.mode==IW?f2(x.qty):''}</td><td class="a">${x.mode==IW?f2(x.rate):''}</td><td class="a">${f2(x.amt)}</td><td class="a">${f2(x.vat)}</td><td>${x.mode}</td></tr>`).join('')||'<tr><td colspan="9" class="m">-</td></tr>'}</table></div>`}
+ const L=acctData(),T=L.reduce((a,x)=>({m:a.m+x.amt,v:a.v+x.vat,t:a.t+x.tot}),{m:0,v:0,t:0}),P={},Mo={};L.forEach(x=>{const p=P[x.party]||(P[x.party]={n:0,m:0,v:0,t:0});p.n++;p.m+=x.amt;p.v+=x.vat;p.t+=x.tot;const k=String(x.date).slice(0,7),o=Mo[k]||(Mo[k]={n:0,m:0,v:0,t:0});o.n++;o.m+=x.amt;o.v+=x.vat;o.t+=x.tot});
+ const rw=(k,p)=>`<tr><td>${e(k)}</td><td class="a">${p.n}</td><td class="a">${f2(p.m)}</td><td class="a">${f2(p.v)}</td><td class="a">${f2(p.t)}</td></tr>`;
+ return `<h3>Vouchers</h3><div class="w"><table><tr><th>Date</th><th>Voucher</th><th>Party</th><th>Ledger / description</th><th class="a">Taxable</th><th class="a">VAT</th><th class="a">Total</th><th>Mode</th><th>Status</th></tr>${L.map(x=>`<tr><td>${dmy(x.date)}</td><td>${e(x.no)}</td><td>${e(x.party)}</td><td>${e(x.led)}</td><td class="a">${f2(x.amt)}</td><td class="a">${f2(x.vat)}</td><td class="a"><b>${f2(x.tot)}</b></td><td>${x.mode}</td><td>${e(x.st)}</td></tr>`).join('')||'<tr><td colspan="9" class="m">No vouchers in this period.</td></tr>'}<tr><th colspan="4">Total</th><th class="a">${f2(T.m)}</th><th class="a">${f2(T.v)}</th><th class="a">${f2(T.t)}</th><th colspan="2"></th></tr></table></div>
+ <h3>By ledger (accounting-wise lines)</h3><div class="w"><table><tr><th>Ledger</th><th class="a">Amount</th></tr>${(()=>{const m={};vouchers().filter(r=>r.mode==AW).forEach(r=>(MBP.lineRows?MBP.lineRows(r):[]).forEach(l=>m[l.desc]=(m[l.desc]||0)+l.amt));return Object.entries(m).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<tr><td>${e(k)}</td><td class="a">${f2(v)}</td></tr>`).join('')||'<tr><td colspan="2" class="m">-</td></tr>'})()}</table></div>
+ <h3>By ${R.kind=='Sales'?'customer':'supplier'}</h3><div class="w"><table><tr><th>Party</th><th class="a">Vouchers</th><th class="a">Taxable</th><th class="a">VAT</th><th class="a">Total</th></tr>${Object.entries(P).sort((a,b)=>b[1].t-a[1].t).map(([k,p])=>rw(k,p)).join('')||'<tr><td colspan="5" class="m">-</td></tr>'}</table></div>
+ <h3>By month</h3><div class="w"><table><tr><th>Month</th><th class="a">Vouchers</th><th class="a">Taxable</th><th class="a">VAT</th><th class="a">Total</th></tr>${Object.entries(Mo).sort().map(([k,p])=>rw(k,p)).join('')||'<tr><td colspan="5" class="m">-</td></tr>'}</table></div>`}
+screens.reg={html:()=>{const parties=[...new Set(rows('invoices').filter(r=>String(r.type||'').startsWith(R.kind=='Sales'?'Sales':'Bill')).map(r=>r.party).filter(Boolean))].sort();
+ return `<h2>Sales & purchase register</h2><p class="sub">The same vouchers viewed item-wise (what was bought or sold) or accounting-wise (parties, VAT, totals). Amounts are before credit / debit notes.</p>
+ <div class="tabs"><button class="${R.kind=='Sales'?'on':''}" onclick="MBP.rg.set('kind','Sales')">Sales</button><button class="${R.kind=='Purchase'?'on':''}" onclick="MBP.rg.set('kind','Purchase')">Purchases</button><span style="width:14px"></span><button class="${R.view=='item'?'on':''}" onclick="MBP.rg.set('view','item')">Item-wise</button><button class="${R.view=='acct'?'on':''}" onclick="MBP.rg.set('view','acct')">Accounting-wise</button></div>
+ <div class="bar"><label>From <input type="date" value="${R.from}" onchange="MBP.rg.set('from',this.value)"></label><label>To <input type="date" value="${R.to}" onchange="MBP.rg.set('to',this.value)"></label><label>Party <select onchange="MBP.rg.set('party',this.value)"><option value="">All</option>${parties.map(p=>`<option ${lc(p)==lc(R.party)?'selected':''}>${e(p)}</option>`).join('')}</select></label><input placeholder="Search" value="${e(R.q)}" oninput="MBP.rg.q(this.value)"><button onclick="MBP.rg.csv()">Export CSV</button><button onclick="print()">Print</button></div><div id="mbpTb">${body()}</div>`}};
+})();
+/* make sure the new lists exist even if the program was already opened when this block loaded */
+try{if(typeof DB!=='undefined'&&DB&&typeof fix=='function')fix()}catch(x){}
+
+/* ---------------- TALLY-STYLE LEDGER POSTING FOR ACCOUNTING-WISE VOUCHERS ----------------
+   Each ledger line of an accounting-wise sales invoice / purchase bill posts to its own income or expense ledger
+   (Sales Accounts, Purchase Accounts, Direct / Indirect Incomes and Expenses). They show in Ledger statements and the Trial balance. */
+(function(){
+const {n,R2,lc,e,rows,JP,td}=MBP;
+const AW='Accounting-wise';
+const PLX=window.PLX=['Sales Accounts','Purchase Accounts','Direct Incomes','Indirect Incomes','Direct Expenses','Indirect Expenses'];
+const CR=['Sales Accounts','Direct Incomes','Indirect Incomes'];
+{const o=(M.ledgers.f.find(a=>a[0]=='grp')||[])[3];if(o)PLX.forEach(g=>{if(!o.includes(g))o.push(g)})}
+const _lg=ledGrp;ledGrp=function(el){_lg.apply(this,arguments);const f=el&&el.form;if(f&&f.obt&&CR.includes(el.value))f.obt.value='Cr'};
+const isS2=r=>String(r.type||'').startsWith('Sales');
+const dim=d=>{const m=String(d||td()).slice(0,7);return new Date(+m.slice(0,4),+m.slice(5,7),0).getDate()};
+const lineRows=r=>{let o={};try{o=typeof r.lines=='string'?JSON.parse(r.lines||'{}'):(r.lines||{})}catch(x){}const D=o.d||dim(r.date);
+ return (Array.isArray(o.rows)?o.rows:[]).filter(l=>String(l.desc||'').trim()).map(l=>({desc:String(l.desc).trim(),amt:(l.tot!==undefined&&l.tot!==null&&l.tot!=='')?n(l.tot):Math.floor((n(l.unit)*n(l.qty)-(D?n(l.abs)*n(l.unit)/D:0))*100+1e-6)/100}))};
+MBP.lineRows=lineRows;
+const plLed=name=>(DB.ledgers||[]).find(x=>lc(x.name)==lc(name)&&PLX.includes(x.grp));
+const live=r=>r.mode==AW&&r.status!='Cancelled'&&!r.cancelled;
+function postings(name){const out=[];(DB.invoices||[]).forEach(r=>{if(!live(r))return;const s=isS2(r);
+ lineRows(r).forEach(l=>{if(lc(l.desc)==lc(name)&&l.amt)out.push({d:r.date,doc:r.no,x:(s?'Sales to ':'Purchase from ')+(r.party||'')+(r.desc?' - '+r.desc:''),dr:s?0:l.amt,cr:s?l.amt:0})})});return out}
+const _lt=ledTx;ledTx=function(name){const a=_lt.apply(this,arguments);return plLed(name)?a.concat(postings(name)):a};
+const _bs=bsGroups;bsGroups=function(t){const G=_bs.apply(this,arguments);PLX.forEach(g=>{if(!G[g])G[g]=[]});
+ (DB.ledgers||[]).forEach(r=>{if(PLX.includes(r.grp)){const b=ledBal(r,t);if(Math.abs(b)>0.004)G[r.grp].push({n:r.name,v:b})}});return G};
+PLG.push(['Income & expense ledgers (profit & loss)',PLX]);
+
+/* ledger names must be income / expense ledgers; missing ones are created automatically */
+const guess=(name,sale)=>sale?(/interest|commission|discount|other income|rent received|misc/i.test(name)?'Indirect Incomes':/freight|service|labou?r|installation|delivery/i.test(name)?'Direct Incomes':'Sales Accounts')
+ :(/freight|duty|customs|clearing|carriage|transport|insurance|labou?r|packing|loading/i.test(name)?'Direct Expenses':/rent|office|salary|telephone|fuel|repair|maintenance|advert|bank charge|misc|professional/i.test(name)?'Indirect Expenses':'Purchase Accounts');
+MBP.ledgerCheck=function(sale,rowsIn){const bad=[],mk=[];
+ rowsIn.forEach(l=>{const nm=String(l.desc||'').trim();if(!nm)return;
+  if([...(DB.clients||[]),...(DB.suppliers||[])].some(c=>lc(c.name)==lc(nm))){bad.push('"'+nm+'" is a client / supplier, not an income or expense ledger.');return}
+  const x=(DB.ledgers||[]).find(z=>lc(z.name)==lc(nm));
+  if(x&&!PLX.includes(x.grp))bad.push('"'+nm+'" is a balance-sheet ledger ('+x.grp+'). For that, use a Journal entry; here use an income / expense ledger.');
+  else if(!x&&!mk.some(z=>lc(z.name)==lc(nm)))mk.push({name:nm,grp:guess(nm,sale)})});
+ return{bad,mk}};
+const _ok=ok;
+ok=async function(ev,i){
+ if(cur=='invoices'){const F=ev.target,m=F.querySelector('[name="mode"]');
+  if(m&&m.value==AW){const ty=F.querySelector('[name="type"]'),sale=String(ty&&ty.value||'').startsWith('Sales'),ln=F.querySelector('[name="lines"]');let rs=[];try{rs=JSON.parse((ln&&ln.value)||'{}').rows||[]}catch(x){}
+   rs=rs.filter(l=>l.desc||n(l.unit));
+   if(!rs.length){await say('Accounting-wise needs at least one ledger line with an amount.');return false}
+   const c=MBP.ledgerCheck(sale,rs);
+   if(c.bad.length){await say(c.bad.join('\n\n'));return false}
+   if(c.mk.length&&!await cfm('These ledgers do not exist yet and will be created:\n\n'+c.mk.map(z=>z.name+'  ->  '+z.grp).join('\n')+'\n\nContinue?'))return false;
+   MBP._mkLed=c.mk}}
+ return _ok.call(this,ev,i)};
+const _after=MBP.afterOp;
+MBP.afterOp=async function(col,kind,data){
+ if(col=='invoices'&&kind=='put'&&MBP._mkLed&&MBP._mkLed.length){const a=MBP._mkLed;MBP._mkLed=null;
+  await op('ledgers','put',a.map(z=>({name:z.name,grp:z.grp,ob:'0',obt:CR.includes(z.grp)?'Cr':'Dr'})))}
+ if(_after)return _after(col,kind,data)};
+})();
+
+
+/* ---------------- SALES AND PURCHASE ACCOUNTS AS SEPARATE LEDGERS (like Tally and other professional software) ----------------
+   Every sales invoice and purchase bill (item-wise AND accounting-wise) now posts to its own Sales / Purchase account ledger:
+   - item-wise vouchers: choose the ledger on the voucher (default: Sales A/c, Purchase A/c)
+   - accounting-wise vouchers: each line already posts to the ledger written on the line
+   - credit / debit notes reduce or increase the same ledger
+   The accounting entry is shown live on the voucher, each ledger has its own statement, and a new screen lists all of them. */
+(function(){
+const {n,lc,e,td,dmy,screens,csvOut,formDlg}=MBP;
+const AW='Accounting-wise',SDEF='Sales A/c',PDEF='Purchase A/c';
+const SG=['Sales Accounts','Direct Incomes','Indirect Incomes'],PG=['Purchase Accounts','Direct Expenses','Indirect Expenses'];
+const SG2=['Sales Accounts','Direct Incomes'],PG2=['Purchase Accounts','Direct Expenses'];
+const isSale=r=>String(r.type||'').startsWith('Sales');
+const live=r=>r.status!='Cancelled'&&!r.cancelled;
+const defOf=r=>isSale(r)?SDEF:PDEF;
+const plL=name=>(DB.ledgers||[]).find(x=>lc(x.name)==lc(name)&&(window.PLX||[]).includes(x.grp));
+const f2=N,cu=()=>(DB.settings&&DB.settings.cur)||'AED';
+const balTxt=v=>f2(Math.abs(v))+' '+(v>=0?'Dr':'Cr');
+const firstLed=inv=>{const L=MBP.lineRows?MBP.lineRows(inv):[];return L.length?L[0].desc:defOf(inv)};
+
+/* ---- postings of item-wise vouchers and of credit / debit notes (accounting-wise lines are posted by the earlier block) ---- */
+function extra(name){
+ const k=lc(name),out=[];
+ (DB.invoices||[]).forEach(r=>{
+  if(!live(r)||r.mode==AW)return;
+  const s=isSale(r),a=n(r.amt);
+  if(a&&lc(r.sled||defOf(r))==k)out.push({d:r.date,doc:r.no,x:(s?'Sales to ':'Purchase from ')+(r.party||'')+(r.desc?' - '+r.desc:''),dr:s?0:a,cr:s?a:0});
+ });
+ (DB.notes||[]).forEach(t=>{
+  const inv=(DB.invoices||[]).find(i=>i.no==t.inv);if(!inv||!live(inv))return;
+  const led=inv.mode==AW?firstLed(inv):(inv.sled||defOf(inv));if(lc(led)!=k)return;
+  const a=n(t.amt);if(!a)return;
+  const s=isSale(inv),cn=String(t.type||'').startsWith('Credit'),toDr=s?cn:!cn;
+  out.push({d:t.date,doc:t.no||t.inv,x:(cn?'Credit note':'Debit note')+' against '+inv.no+(inv.party?' - '+inv.party:''),dr:toDr?a:0,cr:toDr?0:a});
+ });
+ return out;
+}
+const _lt=ledTx;ledTx=function(name){const a=_lt.apply(this,arguments);return plL(name)?a.concat(extra(name)):a};
+
+/* ---- the two standard ledgers are created once ---- */
+let busy=false;
+async function ensureDefaults(){
+ if(busy||!DB||!DB.settings||!ME||ME.role!='admin'||(SRV&&(!TOK||!('must' in ME))))return;
+ if(DB.settings.spLedInit)return;
+ const has=nm=>(DB.ledgers||[]).some(x=>lc(x.name)==lc(nm)),mk=[];
+ if(!has(SDEF))mk.push({name:SDEF,grp:'Sales Accounts',ob:'0',obt:'Cr',note:'Standard sales ledger'});
+ if(!has(PDEF))mk.push({name:PDEF,grp:'Purchase Accounts',ob:'0',obt:'Dr',note:'Standard purchase ledger'});
+ if(!mk.length)return;
+ busy=true;
+ try{await op('ledgers','put',mk);DB.settings.spLedInit=1;await op('settings','set',DB.settings)}finally{busy=false}
+}
+
+/* ---- ledger choice on the invoice / bill form ---- */
+{const f=M.invoices.f;if(!f.some(a=>a[0]=='sled')){const k=f.findIndex(a=>a[0]=='mode'),a=['sled','Sales ledger (account)','sel',[SDEF,PDEF]];a.h=1;f.splice(k<0?f.length:k+1,0,a)}}
+
+function pvCalc(F){
+ const g=k=>{const x=F.querySelector('[name="'+k+'"]');return x?x.value:''};
+ const sale=String(g('type')).startsWith('Sales'),aw=g('mode')==AW,parts=[];
+ if(aw){let rs=[];try{rs=JSON.parse(g('lines')||'{}').rows||[]}catch(x){}
+  rs.forEach(l=>{const nm=String(l.desc||'').trim();if(!nm)return;const a=(l.tot!==undefined&&l.tot!==null&&l.tot!=='')?n(l.tot):n(l.unit)*(l.qty===undefined||l.qty===''?1:n(l.qty));if(a)parts.push([nm,a])})}
+ else parts.push([g('sled')||(sale?SDEF:PDEF),n(g('amt'))]);
+ const T=parts.reduce((a,p)=>a+p[1],0),V=g('vatx')=='No'?0:(g('vat')!==''?n(g('vat')):T*n(DB.settings.vat)/100);
+ const VL=(window.EKVAT&&EKVAT.L)||{};
+ return{sale,parts,T,V,party:g('party')||'(party not chosen yet)',vat:sale?(VL.out||'Output VAT'):(VL.inp||'Input VAT')};
+}
+function pvDraw(F){
+ const box=F.querySelector('#spPv');if(!box)return;
+ const c=pvCalc(F),r2=x=>Math.round(x*100)/100,tot=r2(c.T+c.V),L=[];
+ const line=(nm,dr,cr,sub,sd)=>`<tr><td>${sd} &nbsp;<b>${e(nm)}</b>${sub?' <small class="m">'+e(sub)+'</small>':''}</td><td style="text-align:right">${dr?f2(dr):''}</td><td style="text-align:right">${cr?f2(cr):''}</td></tr>`;
+ if(c.sale){L.push(line(c.party,tot,0,'Sundry Debtors','Dr'));c.parts.forEach(p=>L.push(line(p[0],0,r2(p[1]),'','Cr')));if(c.V)L.push(line(c.vat,0,r2(c.V),'Duties & Taxes','Cr'))}
+ else{c.parts.forEach(p=>L.push(line(p[0],r2(p[1]),0,'','Dr')));if(c.V)L.push(line(c.vat,r2(c.V),0,'Duties & Taxes','Dr'));L.push(line(c.party,0,tot,'Sundry Creditors','Cr'))}
+ box.innerHTML=`<b>Accounting entry of this ${c.sale?'sales':'purchase'} voucher</b><table style="width:100%;margin-top:4px"><tr><th style="text-align:left">Particulars</th><th style="text-align:right">Debit (${e(cu())})</th><th style="text-align:right">Credit (${e(cu())})</th></tr>${L.join('')}<tr><td><b>Total</b></td><td style="text-align:right"><b>${f2(tot)}</b></td><td style="text-align:right"><b>${f2(tot)}</b></td></tr></table>`;
+}
+function setup(i,pre){
+ const d=$('#dlg'),F=d&&d.querySelector('form'),sel=F&&F.querySelector('select[name="sled"]');if(!sel)return;
+ const rec=i>=0?(DB.invoices[i]||{}):(pre||{}),lab=sel.closest('label'),ty=F.querySelector('[name="type"]'),md=F.querySelector('[name="mode"]');
+ let first=true;
+ const fill=()=>{
+  const sale=String(ty&&ty.value||'').startsWith('Sales'),G=sale?SG:PG,def=sale?SDEF:PDEF;
+  const names=[...new Set([def].concat((DB.ledgers||[]).filter(l=>G.includes(l.grp)).map(l=>l.name)))];
+  const want=first?(rec.sled||def):def;
+  if(want&&!names.includes(want))names.push(want);
+  sel.innerHTML=names.map(x=>`<option${x==want?' selected':''}>${e(x)}</option>`).join('');
+  sel.value=want;first=false;
+  if(lab&&lab.firstChild&&lab.firstChild.nodeType==3)lab.firstChild.textContent=sale?'Sales ledger (account)':'Purchase ledger (account)';
+  vis();pvDraw(F)};
+ const vis=()=>{if(lab)lab.style.display=(md&&md.value==AW)?'none':''};
+ if(lab&&!lab.querySelector('.spNew')){
+  const b=document.createElement('button');b.type='button';b.className='spNew';b.textContent='+ Create ledger';b.style.cssText='margin:4px 0 8px;padding:3px 10px';
+  b.onclick=async()=>{const sale=String(ty&&ty.value||'').startsWith('Sales'),g=sale?SG[0]:PG[0];
+   const nm=String(await prm('Name of the new '+(sale?'sales':'purchase')+' ledger (it will be created under '+g+')',sale?'Sales - ':'Purchase - ')||'').trim();if(!nm)return;
+   const x=(DB.ledgers||[]).find(z=>lc(z.name)==lc(nm));
+   if(x&&!(window.PLX||[]).includes(x.grp)){await say('"'+nm+'" already exists as a '+x.grp+' ledger. Choose another name.');return}
+   if([...(DB.clients||[]),...(DB.suppliers||[])].some(c=>lc(c.name)==lc(nm))){await say('"'+nm+'" is a client / supplier name. Choose another name.');return}
+   if(!x)await op('ledgers','put',[{name:nm,grp:g,ob:'0',obt:sale?'Cr':'Dr'}]);
+   fill();sel.value=nm;if(![...sel.options].some(o=>o.value==nm)){sel.add(new Option(nm,nm));sel.value=nm}pvDraw(F)};
+  lab.appendChild(b)}
+ /* live accounting entry under the form */
+ if(!F.querySelector('#spPv')){const box=document.createElement('div'),a=F.querySelector('.a');box.id='spPv';box.style.cssText='margin:10px 0;padding:8px 12px;border-radius:8px;border:1px solid rgba(128,128,128,.35);font-size:13px';a?a.parentNode.insertBefore(box,a):F.appendChild(box)}
+ if(ty)ty.addEventListener('change',()=>setTimeout(fill,30));
+ if(md)md.addEventListener('change',()=>setTimeout(()=>{vis();pvDraw(F)},60));
+ const upd=()=>setTimeout(()=>pvDraw(F),40);F.addEventListener('input',upd);F.addEventListener('change',upd);
+ fill();setTimeout(()=>pvDraw(F),200)}
+const _edit=edit;
+edit=function(i,pre){const r=_edit.apply(this,arguments);try{if(cur=='invoices')setup(i,pre)}catch(x){console.error(x)}return r};
+
+/* item-wise voucher: the chosen ledger must be an income / expense ledger; a missing one is created on save */
+const _ok=ok;
+ok=async function(ev,i){
+ if(cur=='invoices'){MBP._mkLed=null;const F=ev.target,m=F.querySelector('[name="mode"]'),sl=F.querySelector('[name="sled"]');
+  if(m&&m.value!=AW&&sl&&sl.value){const nm=sl.value,x=(DB.ledgers||[]).find(z=>lc(z.name)==lc(nm));
+   if(x&&!(window.PLX||[]).includes(x.grp)){await say('"'+nm+'" is a '+x.grp+' ledger. Choose a sales / purchase ledger.');return false}
+   if(!x){const ty=F.querySelector('[name="type"]'),sale=String(ty&&ty.value||'').startsWith('Sales');MBP._mkLed=[{name:nm,grp:sale?SG[0]:PG[0]}]}}}
+ return _ok.call(this,ev,i)};
+
+/* ---- screen: Sales & purchase ledgers ---- */
+const S0={kind:'Sales',from:td().slice(0,4)+'-01-01',to:td(),q:''};
+function figures(r){
+ const all=lkRows({t:'l',r}),before=x=>S0.from&&(x.d||'')<S0.from,after=x=>S0.to&&(x.d||'')>S0.to;
+ const pre=all.filter(before),inr=all.filter(x=>!before(x)&&!after(x));
+ const ob=pre.reduce((a,x)=>a+x.dr-x.cr,0),dr=inr.reduce((a,x)=>a+x.dr,0),cr=inr.reduce((a,x)=>a+x.cr,0);
+ return{ob,dr,cr,cl:ob+dr-cr,cnt:inr.length};
+}
+function list(){
+ const sale=S0.kind=='Sales',G=sale?SG2:PG2,q=lc(S0.q);
+ return (DB.ledgers||[]).map((r,i)=>({r,i})).filter(o=>G.includes(o.r.grp)&&(!q||lc(o.r.name).includes(q)))
+  .sort((a,b)=>G.indexOf(a.r.grp)-G.indexOf(b.r.grp)||String(a.r.name).localeCompare(String(b.r.name))).map(o=>({...o,s:figures(o.r)}));
+}
+function body(){
+ const L=list(),T=L.reduce((a,o)=>({ob:a.ob+o.s.ob,dr:a.dr+o.s.dr,cr:a.cr+o.s.cr,cl:a.cl+o.s.cl}),{ob:0,dr:0,cr:0,cl:0}),sale=S0.kind=='Sales';
+ return `<div class="w"><table><tr><th>Ledger</th><th>Under group</th><th class="a">Opening</th><th class="a">Debit</th><th class="a">Credit</th><th class="a">Closing</th><th class="a">Entries</th><th></th></tr>${
+  L.map(o=>`<tr><td><a href="#" onclick="ledStmt(${o.i});return false">${e(o.r.name)}</a></td><td>${e(o.r.grp)}</td><td class="a">${o.s.ob?balTxt(o.s.ob):''}</td><td class="a">${o.s.dr?f2(o.s.dr):''}</td><td class="a">${o.s.cr?f2(o.s.cr):''}</td><td class="a"><b>${balTxt(o.s.cl)}</b></td><td class="a">${o.s.cnt}</td><td><button onclick="ledStmt(${o.i})">Statement</button> <button onclick="ledPrint(${o.i})">Print</button></td></tr>`).join('')
+  ||`<tr><td colspan="8" class="m">No ${sale?'sales':'purchase'} ledgers yet. Press <b>+ Create ${sale?'sales':'purchase'} ledger</b>.</td></tr>`}
+  <tr><th colspan="2">Total</th><th class="a">${T.ob?balTxt(T.ob):''}</th><th class="a">${f2(T.dr)}</th><th class="a">${f2(T.cr)}</th><th class="a">${balTxt(T.cl)}</th><th colspan="2"></th></tr></table></div>
+  <p class="m">${sale?'Sales':'Purchases'} are shown here ledger by ledger, as in Tally. Click a ledger name to see its statement with every voucher. ${sale?'Credit notes reduce':'Credit notes from suppliers reduce'} the ledger they belong to. VAT is kept apart in the VAT ledgers; party balances are in the client / supplier ledgers.</p>`;
+}
+MBP.sp={
+ set(k,v){S0[k]=v;MBP.redraw()},
+ q(v){S0.q=v;const b=$('#mbpSp');if(b)b.innerHTML=body()},
+ csv(){csvOut(S0.kind+'-ledgers',['Ledger','Group','Opening','Debit','Credit','Closing','Entries'],list().map(o=>[o.r.name,o.r.grp,o.s.ob,o.s.dr,o.s.cr,o.s.cl,o.s.cnt]))},
+ async add(){
+  const sale=S0.kind=='Sales',G=sale?SG:PG;
+  const r=await formDlg({title:'Create '+(sale?'sales':'purchase')+' ledger',wide:480,sub:'Examples: '+(sale?'Sales - Local, Sales - Export, Service income':'Purchase - Materials, Purchase - Packaging, Freight inward'),head:[{k:'name',l:'Ledger name'},{k:'grp',l:'Under group',t:'sel',o:G}],rec:{name:'',grp:G[0]},btns:[{l:'Create',v:'ok',cls:'p'}]});
+  if(!r)return;const nm=String(r.head.name||'').trim(),g=r.head.grp||G[0];
+  if(!nm){await say('Enter a ledger name.');return}
+  if((DB.ledgers||[]).some(x=>lc(x.name)==lc(nm))){await say('A ledger with this name already exists.');return}
+  if([...(DB.clients||[]),...(DB.suppliers||[])].some(c=>lc(c.name)==lc(nm))){await say('"'+nm+'" is a client / supplier name. Choose another name.');return}
+  await op('ledgers','put',[{name:nm,grp:g,ob:'0',obt:SG.includes(g)?'Cr':'Dr'}]);MBP.redraw()}
+};
+screens.spled={html:()=>{
+ if(!(ME&&ME.role=='admin'))return '<h2>Admin only</h2><p class="sub">Ask an administrator to open this screen.</p>';
+ if(window.NAVOPEN)window.NAVOPEN.Reports=true;
+ const sale=S0.kind=='Sales';
+ return `<h2>Sales &amp; purchase ledgers</h2><p class="sub">Every sales invoice and purchase bill posts to its own ledger account, item-wise and accounting-wise vouchers alike.</p>
+ <div class="tabs"><button class="${sale?'on':''}" onclick="MBP.sp.set('kind','Sales')">Sales ledgers</button><button class="${sale?'':'on'}" onclick="MBP.sp.set('kind','Purchase')">Purchase ledgers</button></div>
+ <div class="bar"><label>From <input type="date" value="${S0.from}" onchange="MBP.sp.set('from',this.value)"></label><label>To <input type="date" value="${S0.to}" onchange="MBP.sp.set('to',this.value)"></label><input placeholder="Search ledger" value="${e(S0.q)}" oninput="MBP.sp.q(this.value)"><button class="p" onclick="MBP.sp.add()">+ Create ${sale?'sales':'purchase'} ledger</button><button onclick="MBP.sp.csv()">Export CSV</button><button onclick="print()">Print</button></div>
+ <div id="mbpSp">${body()}</div>`},init:()=>{}};
+if(MBP.admOnly)MBP.admOnly.add('spled');
+
+/* ---- menu entry (under Reports, next to the Sales & purchase register) ---- */
+function addNav(){
+ if(!(ME&&ME.role=='admin'))return;
+ const b=document.querySelector('#nav button[data-k="reg"]');if(!b||document.querySelector('#nav button[data-k="spled"]'))return;
+ const x=document.createElement('button');x.dataset.k='spled';x.dataset.pdfd=1;x.className=b.className;x.innerHTML='<span>Sales &amp; purchase ledgers</span>';x.onclick=()=>show('spled');
+ b.insertAdjacentElement('afterend',x);x.classList.toggle('on',cur=='spled')}
+const _bn=buildNav;buildNav=function(){_bn.apply(this,arguments);try{addNav();ensureDefaults().catch(()=>{})}catch(x){console.error(x)}};
+})();
+
+
+/* ---------------- MORE BUSINESS TYPES: choose in Configuration > Type of business. Each adds its own menu at the top. ---------------- */
+(function(){
+const q=x=>+x||0,Fs=s=>s.split(';').map(x=>{const a=x.split('|');return a[2]?[a[0],a[1],a[2],a[3]?a[3].split(','):undefined]:[a[0],a[1]]});
+const late=(r,k)=>r[k]&&r[k]<today()&&!/^(Delivered|Done|Cancelled|Closed|Expired|Terminated|Paid)$/.test(r.status||'');
+const TY={
+ tailor:{l:'Tailor / Boutique',t:[
+  ['tl_orders','Tailoring orders','no|Order no.;date|Date|date;cust|Customer;phone|Phone;garment|Garment|sel|Kandura,Abaya,Shirt,Trousers,Suit,Dress,Alteration,Other;fabric|Fabric / colour;qty|Quantity|num;rate|Rate per piece|num;adv|Advance paid|num;trial|Trial date|date;due|Delivery date|date;status|Status|sel|New,Cutting,Stitching,Trial,Ready,Delivered',{cl:'Balance due',calc:r=>q(r.qty)*q(r.rate)-q(r.adv),warn:r=>late(r,'due'),inv:['cust',r=>r.garment+(r.fabric?' - '+r.fabric:''),r=>q(r.qty)*q(r.rate)]}],
+  ['tl_meas','Customer measurements','cust|Customer;phone|Phone;neck|Neck|num;chest|Chest|num;waist|Waist|num;hip|Hip|num;shoulder|Shoulder|num;sleeve|Sleeve length|num;length|Length|num;notes|Notes']]},
+ salon:{l:'Salon / Spa',t:[
+  ['sl_appts','Appointments','date|Date|date;time|Time;client|Client;phone|Phone;service|Service;staff|Staff;price|Price|num;status|Status|sel|Booked,Done,Cancelled,No-show',{sum:'price',inv:['client',r=>r.service,r=>q(r.price)]}],
+  ['sl_pkgs','Packages & memberships','client|Client;pkg|Package;sessions|Sessions bought|num;used|Sessions used|num;price|Price|num;exp|Expiry|date',{cl:'Sessions left',calc:r=>q(r.sessions)-q(r.used)}]]},
+ garage:{l:'Workshop / Garage',t:[
+  ['gr_jobs','Job cards','no|Job no.;date|Date|date;plate|Vehicle plate;vehicle|Make / model;cust|Customer;phone|Phone;complaint|Complaint / work;parts|Parts cost|num;labour|Labour|num;due|Promised date|date;next|Next service date|date;status|Status|sel|Received,In progress,Waiting parts,Ready,Delivered',{cl:'Job total',calc:r=>q(r.parts)+q(r.labour),warn:r=>late(r,'due'),inv:['cust',r=>(r.plate||'')+' '+(r.complaint||''),r=>q(r.parts)+q(r.labour)]}]]},
+ laundry:{l:'Laundry / Dry cleaning',t:[
+  ['ln_orders','Laundry orders','no|Ticket no.;date|Date|date;cust|Customer;phone|Phone;service|Service|sel|Wash & fold,Wash & iron,Iron only,Dry clean,Carpet / curtain;pieces|Pieces|num;amt|Amount|num;paid|Paid|num;due|Ready by|date;status|Status|sel|Received,Processing,Ready,Delivered',{cl:'Balance due',calc:r=>q(r.amt)-q(r.paid),warn:r=>late(r,'due'),inv:['cust',r=>r.service+' ('+q(r.pieces)+' pcs)',r=>q(r.amt)]}]]},
+ clinic:{l:'Clinic / Pharmacy',t:[
+  ['cl_visits','Patient visits','date|Date|date;patient|Patient;phone|Phone;doctor|Doctor;complaint|Complaint / diagnosis;fee|Fee / bill|num;follow|Follow-up date|date;status|Status|sel|Waiting,Seen,Follow-up,Cancelled',{sum:'fee',inv:['patient',r=>'Consultation - '+(r.doctor||''),r=>q(r.fee)]}]]},
+ rental:{l:'Rental / Real estate',t:[
+  ['rn_units','Units / properties','code|Unit code;name|Building / unit;type|Type|sel|Flat,Villa,Shop,Office,Warehouse,Room,Parking;rent|Yearly rent|num;status|Status|sel|Vacant,Rented'],
+  ['rn_leases','Tenancy contracts','tenant|Tenant;unit|Unit code;start|Start|date;end|End|date;rent|Yearly rent|num;cheques|No. of cheques|num;dep|Security deposit|num;status|Status|sel|Active,Expired,Terminated',{cl:'Monthly rent',calc:r=>Math.round(q(r.rent)/12*100)/100,warn:r=>r.status=='Active'&&r.end&&r.end<new Date(Date.now()+30*864e5).toISOString().slice(0,10),inv:['tenant',r=>'Rent - '+(r.unit||''),r=>q(r.rent)/(q(r.cheques)||1)]}]]},
+ contract:{l:'Contracting / Projects',t:[
+  ['ct_projects','Projects','code|Project code;name|Project;client|Client;value|Contract value|num;start|Start|date;end|End|date;pct|Progress %|num;status|Status|sel|Planned,Running,On hold,Completed,Closed',{sum:'value',warn:r=>late(r,'end')}],
+  ['ct_bills','Progress bills','date|Date|date;project|Project;client|Client;desc|Work done;amt|Amount|num;retn|Retention held|num',{sum:'amt',inv:['client',r=>r.project+' - '+(r.desc||''),r=>q(r.amt)]}]]},
+ school:{l:'School / Training centre',t:[
+  ['sc_students','Students','name|Student;grade|Class / course;parent|Parent;phone|Phone;fee|Monthly fee|num;status|Status|sel|Active,Left'],
+  ['sc_fees','Fee collection','date|Date|date;student|Student;month|For month;amt|Amount|num;pay|Method|sel|Cash,Bank transfer,Cheque,Card',{sum:'amt'}]]}
+};
+const CF={};
+Object.keys(TY).forEach(k=>TY[k].t.forEach(([c,t,f,o])=>{M[c]=Object.assign({t,f:Fs(f)},o||{});CF[c]=M[c]}));
+window.BZ={TY,CF,q,late,Fs};const _b=bizOf;bizOf=function(){const v=String((DB&&DB.settings||{}).biz||'');for(const k in TY)if(v.startsWith(TY[k].l))return k;return _b.apply(this,arguments)};
+function nav(){document.querySelectorAll('#nav .bzn').forEach(x=>x.remove());const k=bizOf();if(!TY[k]||!ME)return;
+ $('#nav').insertAdjacentHTML('afterbegin','<button type="button" class="ng ngh open bzn" data-pdfd="1"><span class="gt">'+TY[k].l+'</span></button>'+TY[k].t.map(t=>`<button class="sub bzn${cur==t[0]?' on':''}" data-pdfd="1" data-k="${t[0]}" onclick="show('${t[0]}')"><span>${t[1]}</span></button>`).join(''))}
+const _bn=buildNav;buildNav=function(){_bn.apply(this,arguments);try{nav()}catch(x){console.error(x)}};
+window.bzInv=async function(){const c=CF[cur];if(!c||!c.inv)return;const r=(DB[cur]||[]).find(x=>SEL.has(x._id));
+ if(!r)return say('First click a row to select it, then press Create invoice.');
+ const[p,d,a]=c.inv;cur='invoices';render();buildNav();const amt=Math.round(a(r)*100)/100,ds=d(r),dt=new Date();edit(-1,{type:'Sales (to client)',party:r[p],desc:ds,amt:amt,mode:'Item-wise',lines:JSON.stringify({d:new Date(dt.getFullYear(),dt.getMonth()+1,0).getDate(),rows:[{desc:ds,unit:amt,qty:1,abs:0,tot:amt}]})})};
+const _rd=render;render=function(){_rd.apply(this,arguments);try{const c=CF[cur],bar=document.querySelector('#v .bar');
+ if(c&&c.inv&&bar&&!bar.querySelector('.bzI')){const b=document.createElement('button');b.className='bzI';b.textContent='Create invoice from selected row';b.onclick=window.bzInv;bar.appendChild(b)}}catch(x){console.error(x)}};
+try{if(typeof DB!=='undefined'&&DB&&typeof fix=='function')fix()}catch(x){}
+})();
+
+
+/* ---------------- BUSINESS EXTRAS: dashboards, printed job cards / tickets, WhatsApp messages, pharmacy medicines ---------------- */
+(function(){
+const {TY,CF,q,late,Fs}=window.BZ,cu=()=>(DB.settings&&DB.settings.cur)||'AED',E2=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+const days=d=>d?Math.round((Date.parse(d)-Date.parse(today()))/864e5):'';
+{const c='ph_meds';M[c]={t:'Medicines & expiry',f:Fs('name|Medicine;batch|Batch no.;exp|Expiry date|date;qty|In stock|num;min|Reorder level|num;cost|Cost price|num;price|Selling price|num;sup|Supplier'),cl:'Days to expiry',calc:r=>days(r.exp)||0,warn:r=>(r.exp&&days(r.exp)<=90)||q(r.qty)<=q(r.min)};CF[c]=M[c];TY.clinic.t.push([c,'Medicines & expiry'])}
+const PK=['cust','client','patient','tenant','student','parent'],party=(c,r)=>{const k=c.inv?c.inv[0]:PK.find(k=>r[k]);return k?r[k]:''};
+const selRow=()=>(DB[cur]||[]).find(x=>SEL.has(x._id)),bal=(c,r)=>c.calc&&/due|balance/i.test(c.cl||'')?q(c.calc(r)):0;
+const ph=p=>{let d=String(p||'').replace(/\D/g,'');if(d.startsWith('00'))d=d.slice(2);else if(d.startsWith('0'))d='971'+d.slice(1);else if(d&&d.length<=9)d='971'+d;return d};
+function msg(c,r){const s=r.status||'',b=bal(c,r),no=r.no||r.code||'';
+ const st=s=='Ready'?'is ready for collection':s=='Delivered'?'was delivered. Thank you for choosing us':s?'is '+s.toLowerCase():'is noted';
+ return `Hello ${party(c,r)}, your ${c.t.toLowerCase().replace(/s$/,'')}${no?' '+no:''} ${st}.`+(b>0?` Balance due: ${cu()} ${b}.`:'')+(r.due||r.end?` Date: ${r.due||r.end}.`:'')+` ${DB.settings.co||''}`}
+async function wa(c,r){const n=ph(r.phone);if(!n)return say('This record has no phone number. Edit it and add the phone, then try again.');window.open('https://wa.me/'+n+'?text='+encodeURIComponent(msg(c,r)),'_blank')}
+async function prt(){const c=CF[cur],r=selRow();if(!r)return say('First click a row to select it.');
+ const s=DB.settings,b=bal(c,r),rows=c.f.filter(f=>r[f[0]]!==undefined&&r[f[0]]!=='').map(f=>`<tr><td>${E2(f[1])}</td><td><b>${E2(r[f[0]])}</b></td></tr>`).join('')+(b?`<tr><td>Balance due</td><td><b>${cu()} ${N(b)}</b></td></tr>`:'');
+ const w=window.open('','_blank');if(!w)return say('Allow pop-ups for this page, then press Print again.');
+ w.document.write(`<html><head><title>${E2(c.t)}</title><style>body{font:14px Arial;margin:24px;max-width:520px}h2,h3,p{margin:2px 0}table{width:100%;border-collapse:collapse;margin:12px 0}td{border:1px solid #888;padding:6px 8px}td:first-child{width:38%;background:#f1f1f1}.s{display:flex;justify-content:space-between;margin-top:46px;font-size:12px}.s div{border-top:1px solid #000;padding-top:4px;width:44%;text-align:center}</style></head><body><h2>${E2(s.co||'')}</h2><p>${E2(s.addr||'')}${s.trn?' &nbsp; TRN '+E2(s.trn):''}</p><h3 style="margin-top:12px">${E2(c.t.replace(/s$/,'').toUpperCase())}</h3><table>${rows}</table><div class="s"><div>Customer signature</div><div>Authorised signature</div></div></body></html>`);
+ w.document.close();setTimeout(()=>w.print(),300)}
+window.BZX={wa:(col,id)=>{const r=(DB[col]||[]).find(x=>x._id==id);if(r)wa(CF[col],r)}};
+/* dashboard */
+MBP.screens.bz_dash={html:()=>{const T=TY[bizOf()];if(!T)return '<h2>Dashboard</h2><p class="sub">Choose a business type in Configuration first.</p>';
+ let cards='',att='';
+ T.t.forEach(([col,title])=>{const c=CF[col],R=DB[col]||[];if(!c)return;
+  const st=c.f.some(f=>f[0]=='status')?Object.entries(R.reduce((a,r)=>(a[r.status||'-']=(a[r.status||'-']||0)+1,a),{})).map(([a,b])=>E2(a)+': <b>'+b+'</b>').join(' &middot; '):'',
+   b=R.reduce((a,r)=>a+bal(c,r),0),sm=c.sum?R.reduce((a,r)=>a+q(r[c.sum]),0):0,td=c.f.some(f=>f[0]=='date')?R.filter(r=>r.date==today()).length:null;
+  cards+=`<div style="border:1px solid rgba(128,128,128,.35);border-radius:10px;padding:10px 12px"><small class="m">${E2(title)}</small><div style="font-size:24px;font-weight:700">${R.length}</div><div style="font-size:12px">${st}</div>${td!==null?`<div style="font-size:12px">Today: <b>${td}</b></div>`:''}${b?`<div style="font-size:12px">Balance due: <b>${cu()} ${N(b)}</b></div>`:''}${sm?`<div style="font-size:12px">Total value: <b>${cu()} ${N(sm)}</b></div>`:''}</div>`;
+  R.filter(r=>c.warn&&c.warn(r)).forEach(r=>{att+=`<tr><td>${E2(title)}</td><td>${E2(party(c,r)||r.name||'')}</td><td>${E2(r.no||r.code||'')}</td><td>${E2(r.due||r.end||r.exp||'')}</td><td>${E2(r.status||'')}</td><td>${r.phone?`<button onclick="BZX.wa('${col}','${r._id}')">WhatsApp</button>`:''}</td></tr>`})});
+ return `<h2>${E2(T.l)} dashboard</h2><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin:10px 0">${cards}</div><h3>Needs attention (overdue, expiring or low stock)</h3><div class="w"><table><tr><th>List</th><th>Name</th><th>No.</th><th>Date</th><th>Status</th><th></th></tr>${att||'<tr><td colspan="6" class="m">Nothing needs attention.</td></tr>'}</table></div>`}};
+const _bn=buildNav;buildNav=function(){_bn.apply(this,arguments);try{const h=document.querySelector('#nav .bzn');if(h&&!document.querySelector('#nav [data-k="bz_dash"]'))h.insertAdjacentHTML('afterend',`<button class="sub bzn${cur=='bz_dash'?' on':''}" data-pdfd="1" data-k="bz_dash" onclick="show('bz_dash')"><span>Dashboard</span></button>`)}catch(x){}};
+const _rd=render;render=function(){_rd.apply(this,arguments);try{const c=CF[cur],bar=document.querySelector('#v .bar');if(!c||!bar||bar.querySelector('.bzP'))return;
+ const mk=(cl,t,f)=>{const b=document.createElement('button');b.className=cl;b.textContent=t;b.onclick=f;bar.appendChild(b)};
+ mk('bzP','Print job card / ticket',prt);
+ if(c.f.some(f=>f[0]=='phone'))mk('bzW','WhatsApp customer',()=>{const r=selRow();if(!r)return say('First click a row to select it.');wa(c,r)})}catch(x){console.error(x)}};
+})();
+
 </script>
 </body></html>

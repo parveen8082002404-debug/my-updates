@@ -1,1 +1,21 @@
-{"app":"mehra","version":"2.3","notes":"New Assistant button replaces the warning bar","files":{"server.js":"7f28d8b679ded25091c0c3dcec13826487844a820c013341fb5a728b7740874e","MEHRA-Accounting.html":"29f717c0cf6ff0d7eda5e4254508d3acae61f598ad1a0ab2f40f3f326e219a2c"}}
+{
+ "app": "mehra",
+ "version": "2.3",
+ "notes": "new featues",
+ "files": {
+  "MEHRA-Accounting.html": "005be955393bb76a4f20784cd5d6bb7958487efdb0dcbe098117a29cdea7b78e",
+  "MEHRA-BH.html": "2ec50660be17d34fc43e009b58f598064b3c7b51a2414d6ecf14507fa6b1945b",
+  "MEHRA-IN.html": "68d0a0b8c2257b39e8a1b45cb0b928c320b45b4734d1432fc977d92ca466dc82",
+  "MEHRA-KW.html": "5fa38bf09c640d518f7e19cc43221c2ed38b759524a533d2597f2934cace420d",
+  "MEHRA-OM.html": "6bf22b4b11bfd1d45085d7a8d2336d2ffc55028650c05ef1db9f87ccd6bcba22",
+  "MEHRA-QA.html": "91d035d7b039386fc49f2f14dc83686c483be7c00ddbff29515342debd3cc20a",
+  "MEHRA-SA.html": "1c742e9c9ca36ed3474913ff0bf126946c2969234372b94c26b9a1b97c75fc02",
+  "country-switch.js": "26b0b244edf93710dd8f7186b5b6767491c09cffb65e0c6724113d9cb6aa8d49",
+  "make-key.js": "e81b9fb4503fcba8fff66a98322f17540176744f9f5fea3eb814ca6b0c0ee24d",
+  "mehra.ico": "24d25326d31dfc9551946c4ffe8cf809e45d2672bfb935e92ca6140bedb4df5b",
+  "reset-password.js": "ec407fe12aa0e58c351a91fc501b581673255c244fb0e304fd0c8970cf3e3bce",
+  "selfcert.js": "436a0ade7064d6ef7dd794491999fe8b29df4b9d293a239dfe6728740a1f033b",
+  "server.js": "70d5085829a00d66e9e3ea92f313ea627715ebfb164fc10a43721fa166c0407e",
+  "updater.js": "46c2af9dfe99be32fac8767b5798f6da4541421f85c7a213cfb36682627fa89a"
+ }
+}
