@@ -1,9 +1,9 @@
 {
  "app": "mehra",
- "version": "2.4",
+ "version": "2.5",
  "notes": "new feature",
  "files": {
-  "MEHRA-Accounting.html": "98251f0ba9004e7f9785bafa149057e00969cc4b798e10b2f071a4ce72a4e8e3",
+  "MEHRA-Accounting.html": "20102a0325bd8e3a43949c539dd915d53c4fc4acecae6f28c7adfcc1100a65c5",
   "server.js": "ce344483f24e907fe73f660c0678337e169f76d954a79567f071b5c53458acaa"
  }
 }

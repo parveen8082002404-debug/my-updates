@@ -5384,7 +5384,7 @@ function ekHeld(v){if(!v||!v.void)return '';const c=(DB.cheques||[]).find(q=>q.v
   {notes:String(r.notes||'').split(';').map(x=>x.trim()).filter(Boolean),foot:'Your data is safe. A backup is made before updating.'});
  window.appUpdate=async function(){box('🔍 Checking for updates…','Please wait.',[]);
   try{const r=await ask({});if(r.err)throw Error(r.err);r.latest?offer(r):box('✅ You are up to date','You have the latest version ('+r.current+').',[ok])}
-  catch(e){box('Could not check for updates','Please check your internet connection and try again.',[ok])}};
+  catch(e){const m=String(e&&e.message||'');const why=/not set up/i.test(m)?'Updates are not set up on this computer. The files update-url.txt and update-key.pem must be in the MEHRA program folder.':/Download failed \((\d+)\)/.test(m)?'The update files could not be found online ('+m.match(/\((\d+)\)/)[1]+'). Check that manifest.json, manifest.sig and the program files are uploaded to the update folder, and that update-url.txt points to it.':/signature/i.test(m)?'The update is not signed with the key on this computer (update-key.pem does not match). Nothing was changed.':/different program/i.test(m)?'This update belongs to a different program.':/Damaged/i.test(m)?m:/fetch failed|Failed to fetch|ENOTFOUND|ETIMEDOUT|ECONN|network|timeout|aborted/i.test(m)||!m?'Please check your internet connection and try again.':m;box('Could not check for updates',why,[ok])}};
  /* Update notice in the corner: stays until the update is installed */
  let found=null;
  const chip=document.createElement('button');chip.id='updCorner';chip.type='button';
