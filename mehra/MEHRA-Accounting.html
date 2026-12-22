@@ -1425,6 +1425,7 @@ function rs(f){const r=new FileReader();r.onload=async()=>{try{const B=JSON.pars
   ['Vouchers',[['payments','','F5'],['receipts','','F6'],['journal','','F7'],['invoices','','F8'],['v_sale','Sales voucher (item / accounting)'],['v_purch','Purchase voucher (item / accounting)'],['notes'],['cheques'],['expenses'],['aient','AI Entry']]],
   ['Inventory',[['inventory','Stock items'],['stockgroups'],['stockcategories'],['units'],['godowns'],['pricelists'],['purchaseorders','Purchase Order'],['salesorders','Sales Order'],['receiptnotes','Receipt Note'],['deliverynotes','Delivery Note'],['stockjournals','Stock Journal'],['physicalstock','Physical Stock'],['rejectionsin','Rejections In'],['rejectionsout','Rejections Out'],['materialin','Material In'],['materialout','Material Out'],['stockmoves'],['stocksum','Stock summary'],['stkrep','Inventory reports'],['barlab','Barcode labels & scan']]],
   ['Factory',[['fac_setup','Factory setup'],['fac_dash','Factory dashboard'],['fac_boms_s','Bill of materials'],['fac_orders_s','Production orders'],['fac_mrp','Material requirement'],['fac_logs','Daily production log'],['fac_machines','Machines'],['fac_qc','Quality inspections'],['fac_waste','Scrap & wastage'],['fac_rep','Production & costing report']]],
+  ['Sales counter',[['tc_rest','Cafeteria / restaurant POS'],['tc_shop','Supermarket counter'],['tc_day','Post counter sales to accounts']]],
   ['Restaurant',[['rst_pos','New order (POS)'],['rst_floor','Tables / floor view'],['rst_kds','Kitchen display'],['rst_orders_s','Orders & bills'],['rst_resv','Reservations'],['rst_menu_s','Menu & recipes'],['rst_tables','Table setup'],['rst_rep','Restaurant reports'],['rst_day','Post day to accounts'],['rst_setup','Restaurant setup']]],
   ['Payroll & staff',[['attendance'],['payroll'],['wps','WPS salary sheet']]],
   ['Operations',[['maintenance'],['documents'],['quality']]],
@@ -1432,7 +1433,7 @@ function rs(f){const r=new FileReader();r.onload=async()=>{try{const B=JSON.pars
   ['Banking',[['chqprint','Cheque printing'],['brs','Bank reconciliation','Alt+R'],['dslip','Deposit slip'],['padv','Payment advice']]],
   ['Settings',[['set','Configuration','Alt+S'],['helpx','Help & support'],['aihelp','Turn on AI'],['@acct','My account'],['@help','Shortcuts'],['@out','Sign out']]]
  ];
- const ADM=['reg','fac_setup','fac_rep','rst_rep','rst_day','rst_setup','cashflow','bankstatements','budgets','costcentres','quotations','recurring','vatret','vatled','collect','einv','audit','aiana','payroll','wps','cheques','receipts','payments','journal','ledgers','bs','tb','daybook','brs','bank','chqprint','dslip','padv','feat','rep','set'];
+ const ADM=['tc_day','reg','fac_setup','fac_rep','rst_rep','rst_day','rst_setup','cashflow','bankstatements','budgets','costcentres','quotations','recurring','vatret','vatled','collect','einv','audit','aiana','payroll','wps','cheques','receipts','payments','journal','ledgers','bs','tb','daybook','brs','bank','chqprint','dslip','padv','feat','rep','set'];
  const vis=(items,adm)=>items.filter(([k])=>(adm||!ADM.includes(k))&&(!/^fac_/.test(k)||bizOf()=='factory')&&(!/^rst_/.test(k)||bizOf()=='restaurant')&&(k!='brs'||FT('banking'))&&((k!='@acct'&&k!='@out')||SRV));
  const ACT={'@acct':'acct()','@help':'hkHelp()','@out':'logout()'};
  const NO=window.NAVOPEN={};
@@ -6090,11 +6091,12 @@ async function payDlg(id,fromPos){const o=rows('rst_orders').find(x=>x._id==id),
 /* stock goes down by recipe when a bill is paid */
 async function syncStock(o){const mv=[],dg=EK.defGd();
  const old=(DB.stockmoves||[]).filter(m=>m.vchId==o._id).map(m=>m._id);if(old.length)await op('stockmoves','del',old);
- if(o.status=='Paid'&&on('rst_stock',1))oLines(o).filter(l=>l.st!='Void').forEach(l=>{const m=menuItems().find(x=>x._id==l.id)||menuItems().find(x=>lc(x.name)==lc(l.name));if(!m)return;const q=n(l.qty),rc=recipe(m);
+ if(o.status=='Paid'&&on('rst_stock',1))oLines(o).filter(l=>l.st!='Void').forEach(l=>{const m=menuItems().find(x=>x._id==l.id)||menuItems().find(x=>lc(x.name)==lc(l.name))||(l.stock?{name:l.name,stock:l.stock,sqty:1}:null);if(!m)return;const q=n(l.qty),rc=recipe(m);
   const add=(it,qty,type)=>MBP_alloc(it,it.godown||dg,qty).forEach(a=>mv.push({date:o.date,type,item:it.item,godown:it.godown||dg,batch:a.batch,mfg:a.mfg,exp:a.exp,qty:-a.qty,ref:o.no,note:'Restaurant order '+o.no+': '+m.name}));
   if(rc.length)rc.forEach(r=>{const it=item(r.item);if(it&&it.kind!='Service')add(it,n(r.qty)*q,'Consumed')});
   else if(m.stock){const it=item(m.stock);if(it&&it.kind!='Service')add(it,q*(n(m.sqty)||1),'Restaurant sale')}});
  if(mv.length)await op('stockmoves','put',mv.map(m=>({...m,vchId:o._id,vchCol:'rst_orders'})))}
+MBP.tc={calc,sync:syncStock,bill:printBill,kot:printKot};
 const MBP_alloc=(it,gd,q)=>MBP.allocate(it,gd,q);
 
 /* ---- floor view ---- */
@@ -7004,4 +7006,96 @@ if(typeof window.gratDlg=='function'){const _g=window.gratDlg;window.gratDlg=fun
 })();
 </script>
 
+<style>
+.tc{background:#e9ebef;color:#1c1f26;border-radius:6px;overflow:hidden;font-family:Segoe UI,Arial,sans-serif}
+.tc button,.tc input,.tc select{font:inherit;margin:0;width:auto;color:#1c1f26}
+.tc button{background:#d5d8de;border:1px solid #b9bdc6;border-radius:3px;padding:10px 8px;cursor:pointer;min-height:44px}
+.tc .hd{background:#c8404a;color:#fff;padding:8px 12px;display:flex;gap:18px;flex-wrap:wrap;font-weight:600}
+.tc .tabs2,.tc .foot{display:flex;flex-wrap:wrap;gap:4px;padding:6px}
+.tc .foot button{flex:1 1 130px;font-weight:600}
+.tc button.on{background:#c8404a;color:#fff}
+.tc .body{display:grid;grid-template-columns:96px minmax(230px,1.3fr) minmax(100px,.6fr) 62px minmax(220px,1.5fr);gap:6px;padding:0 6px}
+.tc .col{display:flex;flex-direction:column;gap:4px;max-height:56vh;overflow:auto}
+.tc .col>*{flex:none}
+.tc .list{background:#fff;color:#1c1f26}
+.tc table{width:100%;border-collapse:collapse}.tc th{background:#c8404a;color:#fff;text-align:left;padding:5px}
+.tc td{padding:7px 5px;border-bottom:1px solid #ddd;color:#1c1f26;cursor:pointer}.tc tr.sel td{background:#ffe9a8}
+.tc .tot{font-size:22px;font-weight:700;color:#a8232d;padding:6px}
+.tc .col button.c,.tc .grid2 button{color:#fff;border:0;min-height:58px;font-weight:600}
+.tc .grid2{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:4px;align-content:start;max-height:56vh;overflow:auto}
+.tc .grid2 small{display:block;font-weight:400}
+.tc .pad button{background:#555a63;color:#fff;font-size:20px}
+@media(max-width:900px){.tc .body{grid-template-columns:1fr 1fr}.tc .list,.tc .grid2{grid-column:1/-1}}
+</style>
+<script>
+(function(){
+const {n,R2,lc,e,rows,td,nowT,nextNo,screens,sv,JP}=MBP;
+const COL=['#2f62c9','#b63a45','#5d4037','#8a7a1f','#c2506a','#3b7d3a','#a8581f','#6b4ba3','#20707a'];
+const blank=()=>({id:'',lines:[],sel:-1,cat:'All',num:'',type:'Takeaway',table:'',cust:'',addr:'',q:''});
+const S={rest:blank(),shop:blank()};let M_='rest',busy=false;
+const P=()=>S[M_],shop=()=>M_=='shop';
+const all=()=>shop()?rows('inventory').filter(x=>x.kind!='Service'&&x.item).map(x=>({id:x._id,name:x.item,cat:x.scat||x.cat||'Other',price:n(x.price),code:x.barcode||'',stock:x.item}))
+ :rows('rst_menu').filter(x=>x.avail!='No').map(x=>({id:x._id,name:x.name,cat:x.cat||'Other',price:n(x.price),station:x.station}));
+const vat=()=>{const v=shop()?'':sv('rst_vat','');return v===''?n(DB.settings.vat):n(v)};
+const order=()=>{const p=P();return{type:shop()?'Counter':p.type,table:p.type=='Dine-in'&&!shop()?p.table:'',cust:p.cust,addr:p.addr,lines:JSON.stringify(p.lines),vatPct:vat(),svcPct:!shop()&&p.type=='Dine-in'?n(sv('rst_svc',0)):0,delivery:!shop()&&p.type=='Delivery'?n(sv('rst_delfee',0)):0,disc:0,discType:'pct',waiter:(window.ME&&ME.u)||''}};
+const draw=()=>MBP.redraw();
+function add(m){const p=P();if(!(m.price>0))return say(m.name+' has no selling price. Add the price first.');
+ const q=n(p.num)||1;let i=p.lines.findIndex(l=>l.id==m.id&&!l.sent&&l.price==m.price);
+ if(i<0){p.lines.push({id:m.id,name:m.name,price:m.price,qty:q,stock:m.stock,cat:m.cat,station:m.station});i=p.lines.length-1}else p.lines[i].qty=R2(n(p.lines[i].qty)+q);
+ p.sel=i;p.num='';draw()}
+async function save(){const p=P();if(!p.lines.length)return null;
+ if(!shop()&&p.type=='Dine-in'&&!p.table){await say('Choose a table first.');return null}
+ if(!shop()&&p.type=='Delivery'&&!p.addr){p.addr=await prm('Delivery address','')||'';if(!p.addr)return null}
+ const old=p.id?rows('rst_orders').find(x=>x._id==p.id):null;
+ const rec={...(old||{status:'Open',no:nextNo('rst_orders','ORD'),date:td(),time:nowT()}),...order()};
+ await op('rst_orders','put',[rec]);const o=rows('rst_orders').find(x=>x.no==rec.no);p.id=o._id;return o}
+const reset=()=>{const t=P().type;S[M_]=blank();S[M_].type=t;draw()};
+async function settle(quick){if(busy)return;busy=true;try{const o=await save();if(!o)return;
+ if(quick){const c=MBP.tc.calc(o),done={...o,status:'Paid',pay:JSON.stringify([{m:quick,a:c.tot}]),paid:c.tot,change:0,total:c.tot,sub:c.sub,discAmt:c.dsc,svcAmt:c.svc,vatAmt:c.vat,payTime:td()+' '+nowT()};
+  await op('rst_orders','put',[done]);await MBP.tc.sync(done);MBP.tc.bill({...done,...c},[{m:quick,a:c.tot}])}
+ else await MBP.ro.pay(o._id);
+ if((rows('rst_orders').find(x=>x._id==o._id)||{}).status=='Paid')reset()}finally{busy=false}}
+MBP.pos={
+ add:id=>{const m=all().find(x=>x.id==id);if(m)add(m)},
+ cat:i=>{P().cat=i<0?'All':cats()[i];draw()},
+ key(k){const p=P();p.num=k=='C'?'':p.num+(k=='.'&&p.num.includes('.')?'':k);draw()},
+ pick(i){P().sel=i;draw()},
+ set(k,v){P()[k]=v;draw()},
+ step(d){const p=P(),l=p.lines[p.sel];if(!l)return;const q=R2(n(l.qty)+d);if(q<n(l.sent))return say('Already sent to the kitchen.');l.qty=q;if(q<=0){p.lines.splice(p.sel,1);p.sel=-1}draw()},
+ qty(){const p=P(),l=p.lines[p.sel],q=n(p.num);if(!l||!q)return say('Type the quantity on the keypad and select a line.');if(q<n(l.sent))return say('Already sent to the kitchen.');l.qty=q;p.num='';draw()},
+ rate(){const p=P(),l=p.lines[p.sel],r=n(p.num);if(ME&&ME.role!='admin')return say('Only the admin can change a rate.');if(!l||!r)return say('Type the new rate on the keypad and select a line.');l.price=r;p.num='';draw()},
+ remove(){const p=P(),l=p.lines[p.sel];if(!l)return;if(l.sent)return say('Already sent to the kitchen.');p.lines.splice(p.sel,1);p.sel=-1;draw()},
+ scan(v){const q=lc(v).trim();if(!q)return;const L=all(),m=L.find(x=>lc(x.code)==q)||L.find(x=>lc(x.name)==q);if(m)add(m);else{P().q=q;draw()}},
+ async hold(){if(await save())reset()},
+ async kot(){const o=await save();if(!o)return;const p=P(),fresh=p.lines.filter(l=>l.qty>n(l.sent)).map(l=>({...l,qty:R2(l.qty-n(l.sent))}));if(!fresh.length)return say('Nothing new to send.');
+  p.lines.forEach(l=>l.sent=l.qty);await op('rst_orders','put',[{...o,lines:JSON.stringify(p.lines),kst:'New',ksent:td()+' '+nowT()}]);MBP.tc.kot(o,fresh);reset()},
+ settle,
+ open(){P().list=!P().list;draw()},
+ load(id){const o=rows('rst_orders').find(x=>x._id==id),p=blank();Object.assign(p,{id,lines:JP(o.lines),type:o.type,table:o.table||'',cust:o.cust||'',addr:o.addr||''});S[M_]=p;draw()},
+ reprint(){const o=rows('rst_orders').filter(x=>x.status=='Paid'&&(x.type=='Counter')==shop()).slice(-1)[0];if(!o)return say('No paid bill yet.');MBP.tc.bill({...o,...MBP.tc.calc(o)},JP(o.pay))}
+};
+const cats=()=>[...new Set(all().map(x=>x.cat))].sort();
+const btn=(t,f,c='')=>`<button class="${c}" onclick="MBP.pos.${f}">${t}</button>`;
+function html(){const p=P(),C=cats(),c=MBP.tc.calc(order()),q=lc(p.q);
+ const items=all().filter(m=>(p.cat=='All'||m.cat==p.cat)&&(!q||lc(m.name).includes(q)||lc(m.code).includes(q)));
+ const held=rows('rst_orders').filter(o=>(o.status=='Open'||o.status=='Billed')&&(o.type=='Counter')==shop());
+ const no=p.id?(rows('rst_orders').find(x=>x._id==p.id)||{}).no:'New';
+ return `<div class="tc"><div class="hd"><span>User: ${e((window.ME&&ME.u)||'')}</span><span>Bill no: ${e(no)}</span><span>${MBP.dmy(td())} ${nowT()}</span><span>Qty: ${R2(p.lines.reduce((a,l)=>a+n(l.qty),0))} | Items: ${p.lines.length}</span></div>
+ <div class="tabs2">${shop()?`<input id="tcScan" placeholder="Scan barcode or type item name, then Enter" style="flex:1;padding:12px;background:#fff" value="${e(p.q)}" onkeydown="if(event.key=='Enter'){event.preventDefault();event.stopPropagation();MBP.pos.scan(this.value)}">`
+ :['Dine-in','Takeaway','Delivery','Online'].map(t=>btn(t,`set('type','${t}')`,p.type==t?'on':'')).join('')+(p.type=='Dine-in'?`<select onchange="MBP.pos.set('table',this.value)"><option value="">Table</option>${rows('rst_tables').map(t=>`<option ${t.name==p.table?'selected':''}>${e(t.name)}</option>`).join('')}</select>`:'')}
+ <input placeholder="Customer name" style="background:#fff" value="${e(p.cust)}" onchange="MBP.pos.set('cust',this.value)"></div>
+ <div class="body"><div class="col">${btn('+','step(1)')}${btn('−','step(-1)')}${btn('Change qty','qty()')}${btn('Change rate','rate()')}${btn('Remove','remove()')}${btn('Cancel entry','set(\'num\',\'\')')}</div>
+ <div class="col list"><table><tr><th>Item</th><th>Rate</th><th>Qty</th><th>Amount</th></tr>${p.lines.map((l,i)=>`<tr class="${i==p.sel?'sel':''}" onclick="MBP.pos.pick(${i})"><td>${e(l.name)}</td><td>${N(l.price)}</td><td>${l.qty}</td><td>${N(R2(l.price*l.qty))}</td></tr>`).join('')}</table></div>
+ <div class="col">${['All',...C].map((x,i)=>`<button class="c" style="background:${p.cat==x?'#111827':COL[i%COL.length]}" onclick="MBP.pos.cat(${i-1})">${e(x)}</button>`).join('')}</div>
+ <div class="col pad">${['1','2','3','4','5','6','7','8','9','0','.','C'].map(k=>btn(k,`key('${k}')`)).join('')}</div>
+ <div class="grid2">${p.list?held.map(o=>`<button style="background:#a8581f" onclick="MBP.pos.load('${o._id}')">${e(o.no)}<small>${e(o.table||o.cust||o.type)} | ${N(MBP.tc.calc(o).tot)}</small></button>`).join('')||'<p>No unpaid bills.</p>'
+ :items.slice(0,200).map(m=>`<button style="background:${COL[(C.indexOf(m.cat)+1)%COL.length]}" onclick="MBP.pos.add('${m.id}')">${e(m.name)}<small>${N(m.price)}</small></button>`).join('')||`<p>No items yet. Add them in ${shop()?'Inventory, stock items':'Restaurant, Menu & recipes (set Type of business to Restaurant)'}.</p>`}</div></div>
+ <div class="tot">Total ${N(c.tot)} ${e(DB.settings.cur||'AED')} <small>(VAT ${N(c.vat)})</small>${p.num?' | Keypad: '+e(p.num):''}</div>
+ <div class="foot">${btn('Cash','settle(\'Cash\')','on')}${btn('Card','settle(\'Card\')')}${btn('Split / credit / change','settle()')}${shop()?'':btn('Print KOT','kot()')}${btn('Hold bill','hold()')}${btn('Unpaid bills ('+held.length+')','open()')}${btn('Reprint last','reprint()')}${btn('New bill','set(\'id\',\'\');MBP.pos.clear()')}</div></div>`}
+MBP.pos.clear=reset;
+for(const [k,m] of [['tc_rest','rest'],['tc_shop','shop']])screens[k]={html:()=>{M_=m;return html()},init:()=>{if(m=='shop')setTimeout(()=>{const i=document.getElementById('tcScan');if(i&&!document.querySelector('dialog[open]'))i.focus()},0)}};
+screens.tc_day={html:()=>screens.rst_day.html(),init:()=>{}};
+try{buildNav()}catch(x){}
+})();
+</script>
 </body></html>
