@@ -7095,7 +7095,6 @@ function html(){const p=P(),C=cats(),c=MBP.tc.calc(order()),q=lc(p.q);
 MBP.pos.clear=reset;
 for(const [k,m] of [['tc_rest','rest'],['tc_shop','shop']])screens[k]={html:()=>{M_=m;return html()},init:()=>{if(m=='shop')setTimeout(()=>{const i=document.getElementById('tcScan');if(i&&!document.querySelector('dialog[open]'))i.focus()},0)}};
 screens.tc_day={html:()=>screens.rst_day.html(),init:()=>{}};
-try{buildNav()}catch(x){}
 })();
 </script>
 </body></html>

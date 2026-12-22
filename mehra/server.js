@@ -19,7 +19,7 @@ async function cloudAI(system,user,json){
   return{err:j.err||('Cloud AI error '+r.code)}}
  catch(e){return{err:'Could not reach the cloud AI: '+e.message}}}
 
-const COLS=['employees','payroll','invoices','maintenance','expenses','clients','jobs','attendance','inventory','documents','quality','cheques','notes','suppliers','receipts','payments','journal','ledgers','stockgroups','units','godowns','pricelists','stockmoves','purchaseorders','salesorders','receiptnotes','deliverynotes','stockjournals','physicalstock','rejectionsin','rejectionsout','stockcategories','materialin','materialout','quotations','recurring','budgets','costcentres','bankstatements'];
+const COLS=['employees','payroll','invoices','maintenance','expenses','clients','jobs','attendance','inventory','documents','quality','cheques','notes','suppliers','receipts','payments','journal','ledgers','stockgroups','units','godowns','pricelists','stockmoves','purchaseorders','salesorders','receiptnotes','deliverynotes','stockjournals','physicalstock','rejectionsin','rejectionsout','stockcategories','materialin','materialout','quotations','recurring','budgets','costcentres','bankstatements','rst_tables','rst_resv','rst_menu','rst_orders','rst_posts','fac_boms','fac_orders','fac_logs','fac_machines','fac_qc','fac_waste','tl_orders','tl_meas','sl_appts','sl_pkgs','gr_jobs','ln_orders','cl_visits','rn_units','rn_leases','ct_projects','ct_bills','sc_students','sc_fees'];
 const ADMC=['payroll','cheques','receipts','payments','journal','ledgers'];
 const hash=(p,s)=>crypto.scryptSync(p,s,32).toString('hex');   // legacy hash (still accepted so nobody is locked out; upgraded at next sign-in)
 const SCP={N:32768,r:8,p:1,maxmem:96*1024*1024};
