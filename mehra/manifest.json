@@ -1,1 +1,9 @@
-{"app":"mehra","version":"2.3","notes":"New Assistant button replaces the warning bar","files":{"server.js":"7f28d8b679ded25091c0c3dcec13826487844a820c013341fb5a728b7740874e","MEHRA-Accounting.html":"29f717c0cf6ff0d7eda5e4254508d3acae61f598ad1a0ab2f40f3f326e219a2c"}}
+{
+ "app": "mehra",
+ "version": "2.4",
+ "notes": "new feature",
+ "files": {
+  "MEHRA-Accounting.html": "98251f0ba9004e7f9785bafa149057e00969cc4b798e10b2f071a4ce72a4e8e3",
+  "server.js": "ce344483f24e907fe73f660c0678337e169f76d954a79567f071b5c53458acaa"
+ }
+}
