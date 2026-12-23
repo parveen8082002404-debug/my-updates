@@ -275,7 +275,7 @@ const SECH={'x-content-type-options':'nosniff','x-frame-options':'DENY','referre
 if(process.env.MEHRA_CSP!='0')SECH['content-security-policy']=CSPV;
 const PRIV=ip=>{ip=String(ip||'').replace(/^::ffff:/,'');if(ip=='::1'||/^(10\.|127\.|192\.168\.|169\.254\.)/.test(ip)||/^(fe80|fc|fd)/i.test(ip))return true;const m=/^172\.(\d+)\./.exec(ip);if(m&&+m[1]>=16&&+m[1]<=31)return true;return /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(ip)};   // office network, this computer, Tailscale
 const HN=os.hostname().toLowerCase();
-const hostOk=h=>{h=String(h||'').toLowerCase().replace(/^\[|\]/g,'').replace(/:\d+$/,'');return !!h&&(/^\d{1,3}(\.\d{1,3}){3}$/.test(h)||h.includes(':')||h=='localhost'||h==HN||h==HN+'.local'||EXTRA_HOSTS.includes(h))};   // DNS-rebinding defence: a web page on another name cannot talk to this server
+const hostOk=h=>{h=String(h||'').toLowerCase();const m=/^\[([^\]]+)\](?::\d+)?$/.exec(h);if(m)return net.isIP(m[1])===6;h=h.replace(/:\d+$/,'');return !!h&&(net.isIP(h)===4||h==='localhost'||h===HN||h===HN+'.local'||EXTRA_HOSTS.includes(h))};
 const NOTED={};const note=m=>{const n=Date.now();if(NOTED[m]&&n-NOTED[m]<6e4)return;if(Object.keys(NOTED).length>200)for(const k in NOTED)delete NOTED[k];NOTED[m]=n;console.error('[security] '+m)};
 const gateReq=(q,s)=>{for(const k in SECH)s.setHeader(k,SECH[k]);if(TLS&&HSTS)s.setHeader('strict-transport-security','max-age=31536000');
  const ip=String(q.socket.remoteAddress||''),no=(c,m)=>{s.writeHead(c,{'content-type':'text/plain','cache-control':'no-store'});s.end(m);return true};
