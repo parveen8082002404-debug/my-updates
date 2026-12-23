@@ -877,11 +877,13 @@ const BSL=['Capital Account','Loans (Liability)','Duties & Taxes','Sundry Credit
 function ledGrp(el){const f=el.form;if(f&&f.obt)f.obt.value=BSL.includes(el.value)?'Cr':'Dr'}
 function vpI(r){return r&&r.vatx=='No'?0:(+DB.settings.vat||0)}
 function vrI(r){return vpI(r)/100}
-function vI(r){return r&&r.vatx!='No'&&r.vat!==undefined&&r.vat!==null&&r.vat!==''?(+r.vat||0):(+(r&&r.amt)||0)*vrI(r)}
+function vI(r){return r&&r.vatx!='No'&&r.vat!==undefined&&r.vat!==null&&r.vat!==''?(+r.vat||0):Math.round(((+(r&&r.amt)||0)*vrI(r)+Number.EPSILON)*100)/100}
 function vpN(n){if(n&&n.vatx)return n.vatx=='No'?0:(+DB.settings.vat||0);const i=(DB.invoices||[]).find(x=>x.no==n.inv);return i?vpI(i):(+DB.settings.vat||0)}
 function vrN(n){return vpN(n)/100}
 function vN(n){return n.vatx=='No'?0:(n.vat!==undefined&&n.vat!==null&&n.vat!==''?(+n.vat||0):Math.round((+n.amt||0)*vrN(n)*100)/100)}
-function nTot(n){return (String(n.type).startsWith('Credit')?-1:1)*((+n.amt||0)+vN(n))}
+function tcName(){const b=String((DB&&DB.settings||{}).biz||'');const L=[[/^supermarket/i,'Supermarket counter'],[/^clinic/i,'Pharmacy counter'],[/^trading/i,'Trading sales counter'],[/^factory/i,'Factory sales counter'],[/^services/i,'Service billing counter'],[/^tailor/i,'Tailoring counter'],[/^salon/i,'Salon counter'],[/^workshop/i,'Garage counter'],[/^laundry/i,'Laundry counter'],[/^rental/i,'Rent collection counter'],[/^contracting/i,'Contract billing counter'],[/^school/i,'School fee counter']];return (L.find(x=>x[0].test(b))||[0,'Sales counter'])[1]}
+function isCr(n){const t=String((n&&n.type)||'');if(t.startsWith('Credit'))return true;const i=((DB&&DB.invoices)||[]).find(r=>r.no==n.inv);return !!i&&!String(i.type).startsWith('Sales')}
+function nTot(n){return (isCr(n)?-1:1)*((+n.amt||0)+vN(n))}
 function isLedName(n){const k=String(n||'').trim().toLowerCase();return !!k&&(DB.ledgers||[]).some(x=>String(x.name||'').trim().toLowerCase()==k)}
 function ledTx(name){const k=String(name||'').trim().toLowerCase(),all=plEntries(),key=Object.keys(all).find(x=>x.toLowerCase()==k);return key?all[key]:[]}
 function ledBal(r,t){const n=String(r.name||'').trim().toLowerCase(),lim=t||'9999';let b=(r.obt=='Cr'?-1:1)*S(r.ob);(DB.journal||[]).forEach(j=>{if((j.date||'')>lim)return;if(String(j.dr||'').trim().toLowerCase()==n)b+=S(j.amt);if(String(j.cr||'').trim().toLowerCase()==n)b-=S(j.amt)});ledTx(r.name).forEach(e=>{if(!e.d||e.d<=lim)b+=e.dr-e.cr});bankRows(r.name).forEach(e=>{if(!e.d||e.d<=lim)b+=e.dr-e.cr});return b}
@@ -889,7 +891,7 @@ function partyGrp(n){const k=String(n).trim().toLowerCase(),f=L=>(L||[]).some(x=
 function bsCalc(t){
  const s=DB.settings,S=x=>+x||0,vr=S(s.vat)/100,sum=(a,g)=>a.reduce((x,r)=>x+g(r),0),
  ck=id=>(DB.cheques||[]).find(c=>c.expId==id),paidEx=r=>r.pay=='Pending'?false:r.pay=='Cheque'?!!(ck(r._id)&&ck(r._id).status=='Cleared'):true,
- sl=DB.invoices.filter(isS),bl=DB.invoices.filter(r=>!isS(r)),tot=r=>(S(r.amt)+vI(r)),nt=DB.notes||[],sgx=n=>(String(n.type).startsWith('Credit')?-1:1)*S(n.amt),isSn=n=>{const i=DB.invoices.find(r=>r.no==n.inv);return !i||isS(i)},
+ sl=DB.invoices.filter(isS),bl=DB.invoices.filter(r=>!isS(r)),tot=r=>(S(r.amt)+vI(r)),nt=DB.notes||[],sgx=n=>(isCr(n)?-1:1)*S(n.amt),isSn=n=>{const i=DB.invoices.find(r=>r.no==n.inv);return !i||isS(i)},
  adj=(r,lim)=>sum(nt.filter(n=>n.inv==r.no&&(n.date||'')<=lim),n=>nTot(n)),gr=p=>earn(p)+S(p.allow)+S(p.ot),pn=p=>gr(p)-S(p.ded),upT=d=>(d||'')<=t,
  RC=DB.receipts||[],PY=DB.payments||[],opn=a=>a.filter(x=>upT(x.date)&&!(x.inv&&DB.invoices.some(i=>i.no==x.inv&&i.status=='Paid'&&upT(i.pd||i.date))));
  const cash=S(s.openCash)+sum(sl.filter(r=>r.status=='Paid'&&upT(r.date)&&upT(r.pd||r.date)),r=>tot(r)+adj(r,r.pd||t))-sum(bl.filter(r=>r.status=='Paid'&&upT(r.date)&&upT(r.pd||r.date)),r=>tot(r)+adj(r,r.pd||t))-sum(DB.expenses.filter(r=>upT(r.date)&&paidEx(r)),r=>S(r.amt))-sum(DB.maintenance.filter(r=>upT(r.date)),r=>S(r.cost))-sum(DB.payroll.filter(p=>p.paid=='Paid'&&upT(p.month+'-01')),pn)+sum(opn(RC),r=>S(r.amt))-sum(opn(PY),r=>S(r.amt))-sum(RC.filter(x=>x.acct&&upT(x.date)),r=>S(r.amt))+sum(PY.filter(x=>x.acct&&upT(x.date)),r=>S(r.amt))+sum(DB.invoices.filter(r=>r.status!='Paid'),r=>(isS(r)?1:-1)*chqX(r,t).a)+sum(bankCosts().filter(x=>upT(x.d)),x=>x.amt);
@@ -968,11 +970,16 @@ function tbal(){
  let tdr=0,tcr=0,rows='';
  PLG.forEach(([pn,kids])=>{kids.forEach(g=>{if(!G[g].length)return;let gd=0,gc=0,body='';G[g].forEach(x=>{const[d,c]=dc(g,x.v);gd+=d;gc+=c;body+=`<tr><td class="bs-l">${E(x.n)}</td><td ${R}>${d?N(d):''}</td><td ${R}>${c?N(c):''}</td></tr>`});tdr+=gd;tcr+=gc;rows+=`<tr class="tb-g"><td><b>${E(g)}</b></td><td ${R}><b>${gd?N(gd):''}</b></td><td ${R}><b>${gc?N(gc):''}</b></td></tr>`+body})});
  const diff=tdr-tcr;
- if(Math.abs(diff)>0.004){const ob=ekrOpenPL(t),line=(n,v)=>Math.abs(v)>0.004?`<tr><td class="bs-l">${n}</td><td ${R}>${v<0?N(-v):''}</td><td ${R}>${v>0?N(v):''}</td></tr>`:'';rows+=`<tr class="tb-g"><td><b>Profit &amp; Loss A/c (balancing figure)</b></td><td ${R}><b>${diff<0?N(-diff):''}</b></td><td ${R}><b>${diff>0?N(diff):''}</b></td></tr>`+line('Opening Balance',ob)+line('Current Period',diff-ob);if(diff>0)tcr+=diff;else tdr-=diff}
+ {const of=RP.f;RP.f='1900-01-01';let doc;try{doc=new DOMParser().parseFromString(rep(),'text/html')}finally{RP.f=of}
+  const all=[...doc.querySelectorAll('tr')].map(r=>[...r.cells].map(c=>c.textContent.trim())),val=k=>{const r=all.find(r=>r[0]&&r[0].startsWith(k));return r?Number(r[1].replace(/,/g,''))||0:0};
+  const row=(n,dr,cr)=>{if(Math.abs(dr)<0.005&&Math.abs(cr)<0.005)return;tdr+=dr;tcr+=cr;rows+=`<tr class="tb-g"><td><b>${n}</b></td><td ${R}><b>${dr?N(dr):''}</b></td><td ${R}><b>${cr?N(cr):''}</b></td></tr>`};
+  row('Sales',0,val('Revenue'));row('Other income',0,val('Other income'));
+  row('Staff cost',val('Staff cost'),0);row('Purchases / provider bills',val('Service provider bills'),0);row('Expenses',val('Expenses'),0);row('Maintenance',val('Maintenance'),0);row('Other expenses',val('Other expenses'),0);
+  const left=Math.round((tdr-tcr)*100)/100;if(Math.abs(left)>0.004)row('Difference (opening balances and adjustments - please check)',left<0?-left:0,left>0?left:0)}
  return `<div class="bar"><h2>Trial balance</h2><label style="margin:0">At the end of <input type="date" value="${t}" onchange="RP.t=this.value;render()"></label><button onclick="show('ledgers')">+ Make ledger</button><button onclick="print()">Print</button></div>
  <div class="bs-title"><span>Trial Balance</span></div><p class="bs-co"><b>${E(s.co)}</b> &nbsp; At the end of : ${E(t)}</p>
  <div class="w"><table class="bst tbt"><tr class="bs-h"><th>P A R T I C U L A R S</th><th ${R}>D E B I T ( ${E(s.cur)} )</th><th ${R}>C R E D I T ( ${E(s.cur)} )</th></tr>${rows}<tr class="bs-t"><td>Grand total</td><td ${R}>${N(tdr)}</td><td ${R}>${N(tcr)}</td></tr></table></div>
- <p class="m">Ledgers are grouped as in the Balance sheet. Sales and purchases are kept as separate ledgers under Sales Accounts and Purchase Accounts. The Profit &amp; Loss line is the balancing figure for everything else.</p>`}
+ <p class="m">Ledgers are grouped as in the Balance sheet. Sales and purchases are kept as separate ledgers under Sales Accounts and Purchase Accounts. Income and expense lines cover all dates up to the date shown. Any amount that vouchers do not explain is listed as a difference.</p>`}
 const HK=[['F1','Change current date'],['Alt + F1','Date range (From - To) for every list and report'],['F5','New payment (money out)'],['F6','New receipt (money in)'],['F7','New journal entry'],['F8','New sales invoice'],['F9','New purchase bill (from provider)'],['Ctrl + L','Search any ledger and see its statement'],['Alt + B','Balance sheet'],['Alt + T','Trial balance'],['Alt + S','Configuration'],['Arrow keys','Scroll the page: left / right / up / down (when you are not typing in a box)'],['Esc','Close the open window']];
 function hkHelp(){const d=$('#dlg');if(d.open)d.close();d.innerHTML=`<form method="dialog" onsubmit="return false"><h3>Keyboard shortcuts</h3><div class="w"><table>${HK.map(([k,l])=>`<tr><td><b>${k}</b></td><td>${l}</td></tr>`).join('')}</table></div><p class="m">F5 no longer reloads the page here. Use Ctrl+R to reload.</p><div class="a"><button type="button" onclick="dlg.close()">Close</button></div></form>`;d.showModal()}
 /* More than one voucher on screen: a second voucher opens in its own movable box (a small copy of the app showing only the form), the open form becomes movable too, and each box saves on its own */
@@ -1047,7 +1054,7 @@ function brs(){const banks=(DB.ledgers||[]).filter(l=>l.grp=='Bank Accounts');if
  return `<div class="bar"><h2>Bank reconciliation</h2><label style="margin:0">Bank <select onchange="BR.a=this.value;render()">${banks.map(b=>`<option ${b.name==BR.a?'selected':''}>${E(b.name)}</option>`).join('')}</select></label><label style="margin:0">As on <input type="date" value="${on}" onchange="BR.on=this.value;render()"></label><button data-pdfd="1" onclick="brsPrint()">Print report</button><button class="p" data-pdfd="1" onclick="PDFGO(function(){brsPrint()},'Bank reconciliation - '+BR.a)">PDF report</button></div>${L&&(L.bno||L.iban||L.bhold)?`<p class="m">${[L.bnk,L.bhold?'Account name: '+L.bhold:'',L.bno?'A/C no.: '+L.bno:'',L.iban?'IBAN: '+L.iban:''].filter(Boolean).map(E).join(' | ')}</p>`:''}
  <div class="w"><table><tr><th>Date</th><th>Type</th><th>No.</th><th>Particulars</th><th ${R}>Deposit</th><th ${R}>Withdrawal</th><th>Bank date</th></tr>
  <tr><td></td><td colspan="3"><b>Opening balance</b></td><td ${R}>${ob>0?N(ob):''}</td><td ${R}>${ob<0?N(-ob):''}</td><td></td></tr>
- ${rows.map(r=>`<tr${inb(r)?'':' class="brs-u"'}><td>${E(r.d)}</td><td>${r.ty}</td><td>${E(r.no)}</td><td>${E(r.p)}</td><td ${R}>${r.dep?N(r.dep):''}</td><td ${R}>${r.wd?N(r.wd):''}</td><td><input type="date" value="${E(r.bd)}" onchange="brsSet('${r.col}','${r.id}',this.value)"> <button type="button" onclick="brsSet('${r.col}','${r.id}','${today()}')">Today</button>${r.bd?` <button type="button" onclick="brsSet('${r.col}','${r.id}','')" aria-label="Clear bank date">✕</button>`:''}</td></tr>`).join('')||'<tr><td colspan="7" class="m">No receipts, payments or journal entries use this bank yet. Choose the bank in the Bank account field when you enter them.</td></tr>'}</table></div>
+ ${upto.map(r=>`<tr${inb(r)?'':' class="brs-u"'}><td>${E(r.d)}</td><td>${r.ty}</td><td>${E(r.no)}</td><td>${E(r.p)}</td><td ${R}>${r.dep?N(r.dep):''}</td><td ${R}>${r.wd?N(r.wd):''}</td><td><input type="date" value="${E(r.bd)}" onchange="brsSet('${r.col}','${r.id}',this.value)"> <button type="button" onclick="brsSet('${r.col}','${r.id}','${today()}')">Today</button>${r.bd?` <button type="button" onclick="brsSet('${r.col}','${r.id}','')" aria-label="Clear bank date">✕</button>`:''}</td></tr>`).join('')||'<tr><td colspan="7" class="m">No receipts, payments or journal entries use this bank yet. Choose the bank in the Bank account field when you enter them.</td></tr>'}</table></div>
  <div class="card" style="max-width:560px;margin-top:14px"><div class="row2"><span>Balance as per company books (${E(on)})</span><b>${N(books)}</b></div><div class="row2"><span>Less: deposits not yet in the bank</span><b>${N(uD)}</b></div><div class="row2"><span>Add: withdrawals / cheques not yet cleared</span><b>${N(uW)}</b></div><div class="row2"><span><b>Balance as per bank</b> (${E(cu)})</span><b>${N(bank)}</b></div></div>
  <p class="m">Type the date the bank cleared each entry in <b>Bank date</b>. Rows shaded yellow are not cleared yet.</p>
  <h3>Post-dated cheques (not yet due)</h3><div class="w"><table><tr><th>Type</th><th>Party</th><th>Cheque no.</th><th>Bank</th><th>Cheque date</th><th ${R}>Amount</th></tr>${pdc.map(c=>`<tr><td>${E(c.type)}</td><td>${E(c.payee||'')}</td><td>${E(c.no)}</td><td>${E(c.bank||'')}</td><td>${E(c.date)}</td><td ${R}>${N(c.amt)}</td></tr>`).join('')||'<tr><td colspan="6" class="m">No post-dated cheques.</td></tr>'}</table></div>`}
@@ -1065,7 +1072,7 @@ function brsPrint(){const banks=(DB.ledgers||[]).filter(l=>l.grp=='Bank Accounts
  <p>Shaded rows (${un}) are not yet cleared by the bank.</p>
  ${pdc.length?`<h3>Post-dated cheques (not yet due)</h3><table><thead><tr><th>Type</th><th>Party</th><th>Cheque no.</th><th>Bank</th><th>Cheque date</th><th ${R}>Amount</th></tr></thead><tbody>${pdc.map(c=>`<tr><td>${E(c.type)}</td><td>${E(c.payee||'')}</td><td>${E(c.no)}</td><td>${E(c.bank||'')}</td><td>${E(c.date)}</td><td ${R}>${N(c.amt)}</td></tr>`).join('')}</tbody></table>`:''}
  <br><br><table style="border:0"><tr><td style="border:0">Prepared by: ______________</td><td style="border:0">Checked by: ______________</td></tr></table></body>`);w.document.close()}
-async function brsSet(col,id,v){const r=DB[col].find(x=>x._id==id);if(!r)return;const y=window.scrollY;await op(col,'put',[{...r,bdate:v}]);render();window.scrollTo(0,y)}
+async function brsSet(col,id,v){const r=DB[col].find(x=>x._id==id);if(!r)return;const y=window.scrollY;if(await op(col,'put',[{...r,bdate:v}])===false){render();return}render();window.scrollTo(0,y)}
 document.addEventListener('keydown',e=>{if(e.altKey&&!e.ctrlKey&&!e.shiftKey&&e.key.toLowerCase()=='r'&&ME&&ME.role=='admin'&&!(SRV&&!TOK)&&FT('banking')){e.preventDefault();show('brs')}});
 function nextNo(col,p){const pre=p+'-'+fyNoLabel()+'-';let n=0;DB[col].forEach(r=>{const x=String(r.no||'');if(x.startsWith(pre))n=Math.max(n,+x.slice(pre.length)||0)});return pre+String(n+1).padStart(3,'0')}
 function invTotal(v){return S(v.amt)+vI(v)+(DB.notes||[]).filter(n=>n.inv==v.no).reduce((a,n)=>a+nTot(n),0)}
@@ -1124,7 +1131,7 @@ function plEntries(){
   add(r.party,{d:r.date,doc:r.no,x:(s?'Invoice ':'Bill ')+(r.desc||''),dr:s?t:0,cr:s?0:t});
   if(r.status!='Paid'){const k=chqX(r);if(k.a>0)add(r.party,{d:k.d||r.date,doc:r.no,x:(s?'Received':'Paid')+' by cleared cheque',dr:s?0:k.a,cr:s?k.a:0})}
   if(r.status=='Paid'){const p=t+nts.filter(n=>n.inv==r.no&&(n.date||'')<=(r.pd||'9999')).reduce((a,n)=>a+nTot(n),0);const rp=(DB.receipts||[]).concat(DB.payments||[]).filter(x=>x.inv==r.no).reduce((a,x)=>a+S(x.amt),0),rm=p-rp;if(rm>0.005)add(r.party,{d:r.pd||r.date,doc:r.no,x:s?'Payment received':'Payment made',dr:s?0:rm,cr:s?rm:0,...(k=>k?{c:'cheques',i:k._id}:{})((DB.cheques||[]).find(c=>!c.vchId&&billKey(c.ref)==billKey(r.no)&&c.status!='Bounced'&&c.status!='Cancelled'))})}});
- nts.forEach(n=>{const inv=DB.invoices.find(r=>r.no==n.inv),s=!inv||isS(inv),c=String(n.type).startsWith('Credit'),t=Math.abs(nTot(n));
+ nts.forEach(n=>{const inv=DB.invoices.find(r=>r.no==n.inv),s=!inv||isS(inv),c=isCr(n),t=Math.abs(nTot(n));
   add(n.party||(inv&&inv.party),{d:n.date,doc:n.no,x:n.type+' against '+n.inv+(n.reason?' ('+n.reason+')':''),dr:(s?!c:c)?t:0,cr:(s?c:!c)?t:0})});
  DB.expenses.forEach(r=>{if(!r.party)return;const a=S(r.amt),ch=(DB.cheques||[]).find(c=>c.expId==r._id),paid=r.pay=='Cheque'?!!(ch&&ch.status=='Cleared'):r.pay!='Pending';
   add(r.party,{d:r.date,doc:'Expense',x:r.desc||r.cat||'',dr:0,cr:a});
@@ -1149,7 +1156,7 @@ let LGC={},LGL=[];
 function lgSame(a,b){return String(a||'').trim().toLowerCase()==String(b||'').trim().toLowerCase()}
 function lgEnt(v){/* what is still due on one invoice / bill (after credit / debit notes and receipts / payments) */
  const s=isS(v),bill=S(v.amt)+vI(v);let b=bill;
- (DB.notes||[]).filter(n=>n.inv==v.no).forEach(n=>{const c=String(n.type).startsWith('Credit'),a=Math.abs(nTot(n));b+=(c?-a:a)});
+ (DB.notes||[]).filter(n=>n.inv==v.no).forEach(n=>{const c=isCr(n),a=Math.abs(nTot(n));b+=(c?-a:a)});
  const vs=((s?DB.receipts:DB.payments)||[]).filter(x=>x.inv==v.no),vp=vs.reduce((a,x)=>a+S(x.amt),0);let paid=vp;
  (DB.cheques||[]).filter(c=>c.ref&&billKey(c.ref)==billKey(v.no)&&String(c.type||'').startsWith('Issued')==!s&&!c.vchId&&c.status=='Cleared').forEach(c=>{if(!vp)paid+=S(c.amt)});
  let due=b-paid;if(v.status=='Paid')due=0;
@@ -1251,7 +1258,7 @@ function repBS(t,cu,T){const G=bsGroups(t),sum=g=>G[g].reduce((a,x)=>a+x.v,0),li
  return T(['Item',cu],[['<b>Assets</b>',''],...lines(BSA),['<b>Total assets</b>',A],['<b>Liabilities</b>',''],...lines(lg),['<b>Total liabilities</b>',L],['<b>Equity</b>',''],...G['Capital Account'].map(x=>[E(x.n),x.v]),['Profit &amp; Loss A/c: opening balance',ob],['Profit &amp; Loss A/c: current period',pl-ob],['<b>Total liabilities and equity</b>',A]])}
 function rep(){
  const s=DB.settings,{f,t}=RP,S=x=>+x||0,K=s.cur+' ',vr=S(s.vat)/100,sum=(a,g)=>a.reduce((x,r)=>x+g(r),0),
- ck=id=>(DB.cheques||[]).find(c=>c.expId==id),paidEx=r=>r.pay=='Pending'?false:r.pay=='Cheque'?!!(ck(r._id)&&ck(r._id).status=='Cleared'):true,sl=DB.invoices.filter(isS),bl=DB.invoices.filter(r=>!isS(r)),tot=r=>(S(r.amt)+vI(r)),nt=DB.notes||[],sgx=n=>(String(n.type).startsWith('Credit')?-1:1)*S(n.amt),isSn=n=>{const i=DB.invoices.find(r=>r.no==n.inv);return !i||isS(i)},adj=(r,lim)=>sum(nt.filter(n=>n.inv==r.no&&(n.date||'')<=lim),n=>nTot(n)),net=r=>tot(r)+adj(r,t),
+ ck=id=>(DB.cheques||[]).find(c=>c.expId==id),paidEx=r=>r.pay=='Pending'?false:r.pay=='Cheque'?!!(ck(r._id)&&ck(r._id).status=='Cleared'):true,sl=DB.invoices.filter(isS),bl=DB.invoices.filter(r=>!isS(r)),tot=r=>(S(r.amt)+vI(r)),nt=DB.notes||[],sgx=n=>(isCr(n)?-1:1)*S(n.amt),isSn=n=>{const i=DB.invoices.find(r=>r.no==n.inv);return !i||isS(i)},adj=(r,lim)=>sum(nt.filter(n=>n.inv==r.no&&(n.date||'')<=lim),n=>nTot(n)),net=r=>tot(r)+adj(r,t),
  gr=p=>earn(p)+S(p.allow)+S(p.ot),pn=p=>gr(p)-S(p.ded),
  inR=d=>(d||'')>=f&&(d||'')<=t,upT=d=>(d||'')<=t,
  grp=(a,k,g)=>{const o={};a.forEach(r=>{const n=E(k(r)||'-');o[n]=(o[n]||0)+g(r)});return Object.entries(o)},
@@ -1283,14 +1290,14 @@ function show(k){cur=k;q='';SEL.clear();document.body.classList.remove('noanim')
 function render(){$('#al').innerHTML=remind();
  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.k==cur));
  const v=$('#v');if(cur=='stocksum')return v.innerHTML=stockSum();if(cur=='stkrep')return v.innerHTML=window.stkRep();if(cur=='aient'){v.innerHTML=window.aiEntPage();return window.aiEntInit&&window.aiEntInit()}if(cur=='aiana'){v.innerHTML=window.aiPage();return window.aiInit&&window.aiInit()}if(cur=='dash')return v.innerHTML=dash();if(cur=='cashflow')return v.innerHTML=window.ekCashflow();if(cur=='set'){v.innerHTML=sets();return loadUsers()}if(cur=='rep')return v.innerHTML=rep();if(cur=='bs')return v.innerHTML=bsheet();if(cur=='feat')return v.innerHTML=feats();if(cur=='brs')return v.innerHTML='<div class="bkp">'+brs()+'</div>';if(cur=='tb')return v.innerHTML=tbal();if(cur=='attendance'){v.innerHTML=att();return attT()}if(cur=='parties'){v.innerHTML=parties();plT();return $('#pq').focus()}if(cur=='ledger'){v.innerHTML=ledger();ledT();return $('#lq').focus()}
- v.innerHTML=`${chqTypeBar()}<div class="bar"><h2>${M[cur].t}</h2>${monthPick()}${chqTabs()}<input placeholder="Search" oninput="q=this.value.toLowerCase();tbl()"><button class="p" onclick="edit(-1,cur=='cheques'?{type:CT=='Received'?'Received (we receive)':'Issued (we pay)'}:undefined)">+ Add</button><button id="bdel" onclick="delSel()" style="background:#b00020;color:#fff" title="Click a row, hold Shift to select many, Ctrl for separate rows">Delete</button>${cur=='payroll'?'<button onclick="gen()">Generate month</button><button onclick="payAll()">Mark all paid</button><button onclick="pvDlg()">Payment vouchers (A4)</button><button onclick="clearPay()">Clear payroll</button>':''}${cur=='invoices'?'<button onclick="genInv()">Invoice active contracts</button>':''}${cur=='recurring'?'<button onclick="window.ekRunRecurring()">Generate due invoices</button>':''}${cur=='quotations'?'<button onclick="window.ekQuoteConvert()">Convert accepted quotation</button>':''}${cur=='bankstatements'?'<button onclick="window.ekImportBankCsv()">Import bank CSV</button>':''}${cur=='budgets'?'<button onclick="window.ekBudgetReport()">Budget vs actual</button>':''}<label class="btn" style="margin:0">Import CSV<input type="file" hidden accept=".csv" onchange="imp(this)"></label><button onclick="csv()">Export CSV</button><button onclick="print()">Print</button></div><div id="tb"></div>`;tbl()}
+ v.innerHTML=`${chqTypeBar()}<div class="bar"><h2>${M[cur].t}</h2>${monthPick()}${chqTabs()}${ekPayBar()}<input placeholder="Search" oninput="q=this.value.toLowerCase();tbl()"><button class="p" onclick="edit(-1,cur=='cheques'?{type:CT=='Received'?'Received (we receive)':'Issued (we pay)'}:undefined)">+ Add</button><button id="bdel" onclick="delSel()" style="background:#b00020;color:#fff" title="Click a row, hold Shift to select many, Ctrl for separate rows">Delete</button>${cur=='payroll'?'<button onclick="gen()">Generate month</button><button onclick="payAll()">Mark all paid</button><button onclick="pvDlg()">Payment vouchers (A4)</button><button onclick="clearPay()">Clear payroll</button>':''}${cur=='invoices'?'<button onclick="genInv()">Invoice active contracts</button>':''}${cur=='recurring'?'<button onclick="window.ekRunRecurring()">Generate due invoices</button>':''}${cur=='quotations'?'<button onclick="window.ekQuoteConvert()">Convert accepted quotation</button>':''}${cur=='bankstatements'?'<button onclick="window.ekImportBankCsv()">Import bank CSV</button>':''}${cur=='budgets'?'<button onclick="window.ekBudgetReport()">Budget vs actual</button>':''}<label class="btn" style="margin:0">Import CSV<input type="file" hidden accept=".csv" onchange="imp(this)"></label><button onclick="csv()">Export CSV</button><button onclick="print()">Print</button></div><div id="tb"></div>`;tbl()}
 function tbl(){$('#al').innerHTML=remind();
  const m=M[cur];let tot=0;
- const rs=((FYREAL||DB)[cur]||[]).map((r,i)=>[r,i]).filter(([r])=>fyRowOK(cur,r)&&(!q||JSON.stringify(r).toLowerCase().includes(q))&&(!FM||!MK[cur]||String(r[MK[cur]]||'').startsWith(FM))&&(cur!='cheques'||(chT(r)&&chF(r,CF))));
+ const rs=((FYREAL||DB)[cur]||[]).map((r,i)=>[r,i]).filter(([r])=>fyRowOK(cur,r)&&(!q||JSON.stringify(r).toLowerCase().includes(q))&&(!FM||!MK[cur]||String(r[MK[cur]]||'').startsWith(FM))&&(cur!='cheques'||(chT(r)&&chF(r,CF)))&&ekPayOK(cur,r));
  VIS=rs.map(([r])=>r._id);[...SEL].forEach(x=>{if(!VIS.includes(x))SEL.delete(x)});
- const th=m.f.filter(f=>!f.h).map(f=>`<th>${f[1]}</th>`).join('')+(m.cx?`<th>${m.cx[0]}</th>`:'')+(m.cl?`<th>${m.cl}</th>`:'')+'<th></th>';
+ const th=(EKPAY[cur]?'<th>Paid / Unpaid</th>':'')+m.f.filter(f=>!f.h).map(f=>`<th>${f[1]}</th>`).join('')+(m.cx?`<th>${m.cx[0]}</th>`:'')+(m.cl?`<th>${m.cl}</th>`:'')+'<th></th>';
  const tr=rs.map(([r,i])=>{const c=m.calc?m.calc(r):0;tot+=m.calc?c:(+r[m.sum]||0);
-  return `<tr data-i="${i}" onmousedown="if(event.shiftKey||event.detail>1)event.preventDefault()" onclick="rowSel(event,${i})"${m.warn&&m.warn(r)?' class="x"':''}>${m.f.filter(f=>!f.h).map(f=>`<td>${f[2]=='num'?N(r[f[0]]):(f[0]=='party'||f[0]=='payee'||(f[0]=='name'&&(cur=='clients'||cur=='suppliers'))?plink(r[f[0]]):E(fyShow(r[f[0]])))}</td>`).join('')}${m.cx?`<td>${N(m.cx[1](r))}</td>`:''}${m.cl?`<td><b>${N(c)}</b></td>`:''}<td class="a"><button onclick="edit(${i})">Edit</button>${cur=='invoices'?`<button onclick="pr(${i})">Print</button><button onclick="noteFor(${i})">Credit/Debit note</button>${isS(r)?`<button onclick="cancelInv(${i})">Cancel invoice</button>`:''}`:''}${cur=='clients'||cur=='suppliers'?`<button onclick="goLed(DB[cur][${i}].name)">Ledger</button>`:''}${cur=='employees'&&ME.role=='admin'?`<button onclick="empRep(${i})">Ledger details</button>`:''}${cur=='ledgers'?`<button onclick="ledStmt(${i})">Statement</button><button onclick="ledPrint(${i})">Print statement</button>`:''}${cur=='notes'?`<button onclick="prn(${i})">Print</button>`:''}${cur=='payroll'?`<button onclick="pvDlg(DB.payroll[${i}].month,DB.payroll[${i}].emp)">Voucher</button>`:''}${cur=='receipts'||cur=='payments'||cur=='journal'?`<button onclick="prv(${i})">Print</button>`:''}${cur=='cheques'&&r.status=='Pending'?`<button onclick="chqClear(${i})">Mark cleared</button>`:''}<button onclick="del(${i})" aria-label="Delete">✕</button></td></tr>`}).join('');
+  return `<tr data-i="${i}" onmousedown="if(event.shiftKey||event.detail>1)event.preventDefault()" onclick="rowSel(event,${i})"${m.warn&&m.warn(r)?' class="x"':''}>${EKPAY[cur]?'<td>'+ekPayBtn(cur,r)+'</td>':''}${m.f.filter(f=>!f.h).map(f=>`<td>${f[2]=='num'?N(r[f[0]]):(f[0]=='party'||f[0]=='payee'||(f[0]=='name'&&(cur=='clients'||cur=='suppliers'))?plink(r[f[0]]):E(fyShow(r[f[0]])))}</td>`).join('')}${m.cx?`<td>${N(m.cx[1](r))}</td>`:''}${m.cl?`<td><b>${N(c)}</b></td>`:''}<td class="a"><button onclick="edit(${i})">Edit</button>${cur=='invoices'?`<button onclick="pr(${i})">Print</button><button onclick="noteFor(${i})">Credit/Debit note</button>${isS(r)?`<button onclick="cancelInv(${i})">Cancel invoice</button>`:''}`:''}${cur=='clients'||cur=='suppliers'?`<button onclick="goLed(DB[cur][${i}].name)">Ledger</button>`:''}${cur=='employees'&&ME.role=='admin'?`<button onclick="empRep(${i})">Ledger details</button>`:''}${cur=='ledgers'?`<button onclick="ledStmt(${i})">Statement</button><button onclick="ledPrint(${i})">Print statement</button>`:''}${cur=='notes'?`<button onclick="prn(${i})">Print</button>`:''}${cur=='payroll'?`<button onclick="pvDlg(DB.payroll[${i}].month,DB.payroll[${i}].emp)">Voucher</button>`:''}${cur=='receipts'||cur=='payments'||cur=='journal'?`<button onclick="prv(${i})">Print</button>`:''}${cur=='cheques'&&r.status=='Pending'?`<button onclick="chqClear(${i})">Mark cleared</button>`:''}<button onclick="del(${i})" aria-label="Delete">✕</button></td></tr>`}).join('');
  $('#tb').innerHTML=`<div class="w"><table><tr>${th}</tr>${tr||'<tr><td colspan="20" class="m">Nothing here yet. Add a record or import a CSV.</td></tr>'}</table></div><p>${rs.length} records.${m.calc||m.sum?` Total: <b>${m.u||DB.settings.cur} ${N(tot)}</b>`:''}${m.warn?' Shaded rows need attention.':''}</p>`;selUpd()}
 let LAST=null;
 function rowSel(e,i){if(e.target.closest('button,a,input,select,label,textarea'))return;const id=DB[cur][i]._id;
@@ -1422,19 +1429,19 @@ function rs(f){const r=new FileReader();r.onload=async()=>{try{const B=JSON.pars
  const GROUPS=[
   ['Gateway',[['dash','Dashboard']]],
   ['Masters',[['clients'],['suppliers'],['employees'],['ledgers','','Ctrl+C'],['jobs']]],
-  ['Vouchers',[['payments','','F5'],['receipts','','F6'],['journal','','F7'],['invoices','','F8'],['v_sale','Sales voucher (item / accounting)'],['v_purch','Purchase voucher (item / accounting)'],['notes'],['cheques'],['expenses'],['aient','AI Entry']]],
+  ['Vouchers',[['payments','','F5'],['receipts','','F6'],['journal','','F7'],['invoices','','F8'],['v_sale','Sales invoices'],['v_purch','Purchase bills'],['notes'],['cheques'],['expenses'],['aient','AI Entry']]],
   ['Inventory',[['inventory','Stock items'],['stockgroups'],['stockcategories'],['units'],['godowns'],['pricelists'],['purchaseorders','Purchase Order'],['salesorders','Sales Order'],['receiptnotes','Receipt Note'],['deliverynotes','Delivery Note'],['stockjournals','Stock Journal'],['physicalstock','Physical Stock'],['rejectionsin','Rejections In'],['rejectionsout','Rejections Out'],['materialin','Material In'],['materialout','Material Out'],['stockmoves'],['stocksum','Stock summary'],['stkrep','Inventory reports'],['barlab','Barcode labels & scan']]],
   ['Factory',[['fac_setup','Factory setup'],['fac_dash','Factory dashboard'],['fac_boms_s','Bill of materials'],['fac_orders_s','Production orders'],['fac_mrp','Material requirement'],['fac_logs','Daily production log'],['fac_machines','Machines'],['fac_qc','Quality inspections'],['fac_waste','Scrap & wastage'],['fac_rep','Production & costing report']]],
-  ['Sales counter',[['tc_rest','Cafeteria / restaurant POS'],['tc_shop','Supermarket counter'],['tc_day','Post counter sales to accounts']]],
+  ['Sales counter',[['tc_rest','Cafeteria / restaurant POS'],['tc_shop','Supermarket / pharmacy counter'],['tc_shift','Cashier shift closing'],['tc_day','Post counter sales to accounts']]],
   ['Restaurant',[['rst_pos','New order (POS)'],['rst_floor','Tables / floor view'],['rst_kds','Kitchen display'],['rst_orders_s','Orders & bills'],['rst_resv','Reservations'],['rst_menu_s','Menu & recipes'],['rst_tables','Table setup'],['rst_rep','Restaurant reports'],['rst_day','Post day to accounts'],['rst_setup','Restaurant setup']]],
   ['Payroll & staff',[['attendance'],['payroll'],['wps','WPS salary sheet']]],
   ['Operations',[['maintenance'],['documents'],['quality']]],
-  ['Reports',[['rep','Profit & Loss','Alt+P'],['reg','Sales & purchase register'],['parties','Client / supplier','Ctrl+L'],['bs','Balance sheet','Alt+B'],['tb','Trial balance','Alt+T'],['daybook','Day book'],['vatret','VAT return'],['vatled','VAT ledgers'],['collect','Collections & reminders'],['einv','E-invoice check'],['audit','Audit log'],['aiana','AI analysis'],['cashflow','Cash flow statement'],['bankstatements','Bank statement import'],['budgets','Budgets'],['costcentres','Cost centres'],['quotations','Quotations'],['recurring','Recurring invoices']]],
+  ['Reports',[['rep','Profit & Loss','Alt+P'],['reg','Sales & purchase register'],['parties','Client / supplier','Ctrl+L'],['bs','Balance sheet','Alt+B'],['tb','Trial balance','Alt+T'],['hc_chk','Accounts check'],['daybook','Day book'],['vatret','VAT return'],['vatled','VAT ledgers'],['collect','Collections & reminders'],['einv','E-invoice check'],['audit','Audit log'],['aiana','AI analysis'],['cashflow','Cash flow statement'],['bankstatements','Bank statement import'],['budgets','Budgets'],['costcentres','Cost centres'],['quotations','Quotations'],['recurring','Recurring invoices']]],
   ['Banking',[['chqprint','Cheque printing'],['brs','Bank reconciliation','Alt+R'],['dslip','Deposit slip'],['padv','Payment advice']]],
   ['Settings',[['set','Configuration','Alt+S'],['helpx','Help & support'],['aihelp','Turn on AI'],['@acct','My account'],['@help','Shortcuts'],['@out','Sign out']]]
  ];
- const ADM=['tc_day','reg','fac_setup','fac_rep','rst_rep','rst_day','rst_setup','cashflow','bankstatements','budgets','costcentres','quotations','recurring','vatret','vatled','collect','einv','audit','aiana','payroll','wps','cheques','receipts','payments','journal','ledgers','bs','tb','daybook','brs','bank','chqprint','dslip','padv','feat','rep','set'];
- const vis=(items,adm)=>items.filter(([k])=>(adm||!ADM.includes(k))&&(!/^fac_/.test(k)||bizOf()=='factory')&&(!/^rst_/.test(k)||bizOf()=='restaurant')&&(k!='brs'||FT('banking'))&&((k!='@acct'&&k!='@out')||SRV));
+ const ADM=['hc_chk','tc_day','reg','fac_setup','fac_rep','rst_rep','rst_day','rst_setup','cashflow','bankstatements','budgets','costcentres','quotations','recurring','vatret','vatled','collect','einv','audit','aiana','payroll','wps','cheques','receipts','payments','journal','ledgers','bs','tb','daybook','brs','bank','chqprint','dslip','padv','feat','rep','set'];
+ const vis=(items,adm)=>items.filter(([k])=>(adm||!ADM.includes(k))&&(!/^fac_/.test(k)||bizOf()=='factory')&&(!/^rst_/.test(k)||bizOf()=='restaurant')&&(k!='tc_rest'||bizOf()=='restaurant')&&k!='invoices'&&k!='rst_pos'&&k!='rst_day'&&k!='bz_dash'&&!(k=='jobs'&&/^(restaurant|supermarket|tailor|salon|workshop|laundry|clinic|school|rental)/i.test(DB.settings.biz||''))&&(k!='tc_shop'||/^(supermarket|clinic|salon|laundry|tailor|workshop)/i.test(DB.settings.biz||''))&&(!['tc_shift','tc_day'].includes(k)||bizOf()=='restaurant'||/^(supermarket|clinic|salon|laundry|tailor|workshop)/i.test(DB.settings.biz||''))&&(k!='brs'||FT('banking'))&&((k!='@acct'&&k!='@out')||SRV)).map(it=>it[0]=='tc_shop'?[it[0],tcName(),...it.slice(2)]:it);
  const ACT={'@acct':'acct()','@help':'hkHelp()','@out':'logout()'};
  const NO=window.NAVOPEN={};
  const openOnly=g=>GROUPS.forEach(([n])=>{NO[n]=n==g});
@@ -1456,7 +1463,7 @@ function rs(f){const r=new FileReader();r.onload=async()=>{try{const B=JSON.pars
 
  /* ---- Shortcuts: built-in list + my own shortcuts (saved for this user on this computer) ---- */
  const KSK=()=>'mehra-keys-'+(ME&&ME.u||''),KS=()=>{try{return JSON.parse(localStorage.getItem(KSK())||'{}')}catch(e){return{}}},KW=o=>{try{localStorage.setItem(KSK(),JSON.stringify(o))}catch(e){}};
- const RES=['CTRL+E','F1','ALT+F1','F5','F6','F7','F8','F9','F11','ALT+B','ALT+T','ALT+R','ALT+S','ALT+K','ALT+P','ALT+E'];
+ const RES=['CTRL+E','F1','ALT+F1','F5','F6','F7','F8','F9','F11','ALT+B','ALT+T','ALT+R','ALT+S','CTRL+K','CTRL+H','ALT+P','ALT+E'];
  const kcombo=e=>{if(['Control','Alt','Shift','Meta'].includes(e.key))return '';let k=e.key;if(/^Key[A-Z]$/.test(e.code))k=e.code.slice(3);else if(/^Digit\d$/.test(e.code))k=e.code.slice(5);else if(k.length==1)k=k.toUpperCase();return(e.ctrlKey?'Ctrl+':'')+(e.altKey?'Alt+':'')+(e.shiftKey?'Shift+':'')+k};
  const kok=c=>/^(Ctrl\+)?Alt\+(Shift\+)?[A-Z0-9]$/.test(c)||/^F(2|3|4|10|12)$/.test(c);
  const kacts=()=>{const adm=ME.role=='admin',o=[];GROUPS.forEach(([g,it])=>vis(it,adm).forEach(([k,l])=>{if(k[0]!='@')o.push(['open:'+k,'Open: '+(l||M[k].t)])}));
@@ -1501,12 +1508,12 @@ function rs(f){const r=new FileReader();r.onload=async()=>{try{const B=JSON.pars
    $('#v').innerHTML=`<div class="bkw"><div class="bkb"><div class="bkg">Gateway of MEHRA ....</div><div class="bkt">${E(G[0])}</div><div class="bkm">${v.map(([k,l,h])=>`<button data-pdfd="1" onclick="show('${k}')">${E(l||M[k].t)}${h?`<kbd>${h}</kbd>`:''}</button>`).join('')}<button data-pdfd="1" onclick="show('dash')">Quit</button></div></div></div>`;return}
   return _rg.apply(this,arguments)};
  document.querySelector('header img').insertAdjacentHTML('afterend','<div id="hco"><b>MEHRA Accounting Software</b><small>Gateway of MEHRA</small></div>');
- const FK=[['F1','Date','fyChgDate()'],['Alt+F1','Date range','ekRange()'],['F5','Payment',"hkVoucher('payments')",1],['F6','Receipt',"hkVoucher('receipts')",1],['F7','Journal',"hkVoucher('journal')",1],['F8','Sales',"hkVoucher('invoices',{type:'Sales (to client)'})"],['F9','Purchase',"hkVoucher('invoices',{type:'Bill (from service provider)'})"],['Ctrl+C','Create ledger','newLedger()',1],['Ctrl+L','Find ledger','lkOpen()'],['Alt+B','Balance sheet',"show('bs')",1],['Alt+T','Trial balance',"show('tb')",1],['F11','Features',"show('set');if(window.cfgTab)cfgTab('feat')",1],['Alt+K','Banking',"show('bank')",1],['Alt+P','Reports',"show('rep')",1]];
+ const FK=[['F1','Date','fyChgDate()'],['Alt+F1','Date range','ekRange()'],['F5','Payment',"hkVoucher('payments')",1],['F6','Receipt',"hkVoucher('receipts')",1],['F7','Journal',"hkVoucher('journal')",1],['F8','Sales',"hkVoucher('invoices',{type:'Sales (to client)'})"],['F9','Purchase',"hkVoucher('invoices',{type:'Bill (from service provider)'})"],['Ctrl+C','Create ledger','newLedger()',1],['Ctrl+L','Find ledger','lkOpen()'],['Alt+B','Balance sheet',"show('bs')",1],['Alt+T','Trial balance',"show('tb')",1],['F11','Features',"show('set');if(window.cfgTab)cfgTab('feat')",1],['Ctrl+K','Search all',"ekSearch()"],['Ctrl+H','Item / Account',"ekModeSwitch()"],['Alt+P','Reports',"show('rep')",1]];
  function fkBuild(){let b=document.getElementById('fk');if(!b){b=document.createElement('div');b.id='fk';document.body.appendChild(b)}
   const adm=ME&&ME.role=='admin';b.innerHTML=FK.filter(x=>adm||!x[3]).map(([k,l,f])=>`<button onclick="${f}"><b>${k}</b>${l}</button>`).join('')}
  window.newLedger=function(){if(SRV&&!TOK)return;if(!ME||ME.role!='admin')return;const d=$('#dlg');if(d.open)d.close();show('ledgers');edit(-1)};
  HK.splice(HK.findIndex(x=>x[0]=='Ctrl + L'),0,['Ctrl + C','Create a ledger (only when no text is selected, so normal copy still works)'],['Alt + C','Create a ledger from anywhere']);
- HK.push(['Enter','Move to the next field in an entry window']);HK.push(['F11','Features and options (Tally-style switches)'],['Alt + K','Banking menu: cheque printing, bank reconciliation, deposit slip, payment advice'],['Alt + P','Reports'],['Ctrl + E','Employee ledger details'],['Alt + E','Employee ledger details'],['Alt + R','Bank reconciliation']);
+ HK.push(['Enter','Move to the next field in an entry window']);HK.push(['F11','Features and options (Tally-style switches)'],['Ctrl + K','Search everything: screens, sales, purchases, journal, employees, parties, stock and more'],['Ctrl + H','Switch between Item-wise and Accounting-wise (voucher or register)'],['Alt + P','Reports'],['Ctrl + E','Employee ledger details'],['Alt + E','Employee ledger details'],['Alt + R','Bank reconciliation']);
  /* Ctrl+C / Alt+C */
  document.addEventListener('keydown',e=>{
   if(e.shiftKey||e.metaKey&&!e.ctrlKey)return;const k=(e.key||'').toLowerCase();if(k!='c')return;
@@ -1835,7 +1842,7 @@ function rs(f){const r=new FileReader();r.onload=async()=>{try{const B=JSON.pars
   (DB.payments||[]).filter(r=>inR(r.date)).forEach(r=>P(r.date,'Payment',r.no,(r.party||'')+(r.inv?' (against '+r.inv+')':''),S(r.amt),0,[r.pay,r.ref].filter(Boolean).join(' ')));
   (DB.journal||[]).filter(r=>inR(r.date)).forEach(r=>P(r.date,'Journal',r.no,'Dr '+(r.dr||'')+' / Cr '+(r.cr||''),S(r.amt),S(r.amt),r.note));
   (DB.expenses||[]).filter(r=>inR(r.date)).forEach(r=>P(r.date,'Expense','',(r.cat||'')+(r.party?' - '+r.party:''),S(r.amt),0,[r.desc,r.pay].filter(Boolean).join(' - ')));
-  (DB.notes||[]).filter(r=>inR(r.date)).forEach(r=>{const cn=String(r.type).startsWith('Credit'),a=S(r.amt)+vN(r),dr=isSn(r)?!cn:cn;P(r.date,cn?'Credit note':'Debit note',r.no,(r.party||'')+(r.inv?' (against '+r.inv+')':''),dr?a:0,dr?0:a,r.reason)});
+  (DB.notes||[]).filter(r=>inR(r.date)).forEach(r=>{const cn=isCr(r),a=S(r.amt)+vN(r),dr=isSn(r)?!cn:cn;P(r.date,String(r.type).startsWith('Credit')?'Credit note':'Debit note',r.no,(r.party||'')+(r.inv?' (against '+r.inv+')':''),dr?a:0,dr?0:a,r.reason)});
   const o=x=>DBT.indexOf(x.ty);
   return rows.filter(x=>(!DBK.k||x.ty==DBK.k)&&(!DBK.q||[x.ty,x.no,x.pt,x.ref].join(' ').toLowerCase().includes(DBK.q))).sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:o(a)-o(b)||String(a.no).localeCompare(String(b.no)))};
  window.dayBookTable=function(){
@@ -3137,7 +3144,7 @@ boot();
   return _r.apply(this,arguments)};
  document.addEventListener('keydown',e=>{
   if(!okAdm())return;
-  if(e.altKey&&!e.ctrlKey&&!e.shiftKey&&e.key.toLowerCase()=='k'){e.preventDefault();show('bank');return}
+  
   if(cur=='bank'&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&!/INPUT|SELECT|TEXTAREA/.test((document.activeElement||{}).tagName||'')&&!($('#dlg')||{}).open){
    const m={c:'chqprint',b:'brs',d:'dslip',p:'padv',q:'dash'}[e.key.toLowerCase()];
    if(m&&(m!='brs'||FT('banking'))){e.preventDefault();show(m)}}});
@@ -3647,7 +3654,7 @@ window.EKB=function(){const s=(typeof DB!=='undefined'&&DB&&DB.settings)||{},co=
 /* ===== VAT return (VAT 201) screen ===== */
 (function(){
 const S=x=>+x||0,R2=x=>Math.round((+x||0)*100)/100,AB=['Abu Dhabi','Dubai','Sharjah','Ajman','Umm Al Quwain','Ras Al Khaimah','Fujairah'],EMO=['','Dubai',...AB.filter(x=>x!='Dubai')];
-const D15=t=>String(t||'').replace(/\D/g,'').length==15,cli=n=>(DB.clients||[]).find(c=>c.name==n)||null,sg=n=>String(n.type).startsWith('Credit')?-1:1;
+const D15=t=>String(t||'').replace(/\D/g,'').length==15,cli=n=>(DB.clients||[]).find(c=>c.name==n)||null,sg=n=>isCr(n)?-1:1;
 const nvat=n=>n.vatx=='No'?0:(n.vat!==undefined&&n.vat!==''&&n.vat!==null?S(n.vat):R2(S(n.amt)*vrN(n)));
 const tp=r=>{const a=r.sdate||'',b=r.date||'';return a&&b?(a<b?a:b):a||b};
 const dBet=(a,b)=>Math.round((new Date(b)-new Date(a))/864e5);
@@ -3699,7 +3706,7 @@ const SALE=['','Standard rated (5%)','Zero-rated','Exempt','Out of scope'];
 const PUR=['','Standard rated (5%)','Reverse charge - imported services','Import of goods (UAE Customs)','Zero-rated purchase','Exempt purchase','Out of scope / supplier not VAT-registered'];
 const isRC=t=>/^Reverse charge/.test(t||''),isIM=t=>/^Import of goods/.test(t||''),isSelf=t=>isRC(t)||isIM(t),noVat=t=>/^(Zero|Exempt|Out of scope)/.test(t||'');
 const rate=()=>S(DB.settings.vat),blocked=r=>String(r&&r.rec||'').startsWith('No');
-const sgn=n=>String(n.type).startsWith('Credit')?-1:1;
+const sgn=n=>isCr(n)?-1:1;
 const early=r=>{const a=r.sdate||'',b=r.date||'';return a&&b?(a<b?a:b):a||b};
 const taxDate=r=>isS(r)||isSelf(r.ptr)?early(r):(r.date||r.sdate||'');
 const home=()=>AB.includes(DB.settings.estEmirate)?DB.settings.estEmirate:'Dubai';
@@ -4573,7 +4580,7 @@ function lines(p){
  const cost=(col,r)=>window.EKVAT?EKVAT.costOf(col,r):S(col=='maintenance'?r.cost:r.amt);
  const add=(col,r,kind,date,ref,desc,amt,tag)=>L.push({col,id:r._id,date,ref:ref||'',desc:desc||'',kind,amt:R2(amt),tag:tag||''});
  (DB.invoices||[]).filter(r=>inR(r.date)).forEach(r=>isS(r)?add('invoices',r,'rev',r.date,r.no,r.party,S(r.amt)):add('invoices',r,'bill',r.date,r.no,(r.party||'')+(r.desc?' - '+r.desc:''),cost('invoices',r),r.ct));
- nt.filter(n=>inR(n.date)).forEach(n=>{const i=(DB.invoices||[]).find(r=>r.no==n.inv),sg=String(n.type).startsWith('Credit')?-1:1;
+ nt.filter(n=>inR(n.date)).forEach(n=>{const i=(DB.invoices||[]).find(r=>r.no==n.inv),sg=isCr(n)?-1:1;
   !i||isS(i)?add('notes',n,'rev',n.date,n.no,n.party,sg*S(n.amt)):add('notes',n,'bill',n.date,n.no,n.party,cost('notes',n),i.ct)});
  (DB.payroll||[]).filter(r=>inR(r.month+'-01')).forEach(r=>add('payroll',r,'staff',r.month+'-01',r.month,r.emp,earn(r)+S(r.allow)+S(r.ot)-(S(r.ded)-S(r.advr))));
  (DB.expenses||[]).filter(r=>inR(r.date)).forEach(r=>add('expenses',r,'exp',r.date,r.tinv,[r.cat,r.desc,r.party].filter(Boolean).join(' - '),cost('expenses',r),r.ct));
@@ -5447,7 +5454,7 @@ window.ekImportBankCsv=function(){const d=$('#dlg');d.innerHTML=`<form method="d
 window.ekBankCsvGo=async function(e){e.preventDefault();const file=e.target.file.files[0];if(!file)return false;const txt=await file.text(),lines=txt.replace(/^\ufeff/,'').split(/\r?\n/).filter(x=>x.trim());if(lines.length<2)return say('The CSV has no transaction rows.');
  const parse=line=>{const out=[];let v='',q=false;for(let i=0;i<line.length;i++){const c=line[i];if(c=='"'&&line[i+1]=='"'&&q){v+='"';i++}else if(c=='"')q=!q;else if(c==','&&!q){out.push(v);v=''}else v+=c}out.push(v);return out};
  const heads=parse(lines.shift()).map(x=>x.trim().toLowerCase()),ix=k=>heads.indexOf(k),val=(a,k)=>ix(k)<0?'':String(a[ix(k)]||'').trim(),rows=[];
- for(const line of lines){const a=parse(line);if(!val(a,'date'))continue;rows.push({date:val(a,'date'),account:val(a,'account'),description:val(a,'description'),reference:val(a,'reference'),debit:+val(a,'debit').replace(/,/g,'')||0,credit:+val(a,'credit').replace(/,/g,'')||0,balance:+val(a,'balance').replace(/,/g,'')||0,matched:'No',source:file.name})}
+ for(const line of lines){const a=parse(line);if(!val(a,'date'))continue;rows.push({date:val(a,'date'),account:val(a,'account'),description:val(a,'description'),reference:val(a,'reference'),debit:val(a,'debit').replace(/,/g,'')||0,credit:val(a,'credit').replace(/,/g,'')||0,balance:val(a,'balance').replace(/,/g,'')||0,matched:'No',source:file.name})}
  if(!rows.length)return say('No valid rows found. Check that the CSV has a date column.');if(await op('bankstatements','put',rows)===false)return false;dlg.close();tbl();await say(rows.length+' bank statement line(s) imported. Please reconcile them against your receipts and payments.');return false;
 };
 window.ekBudgetReport=function(){const d=$('#dlg');const rows=(DB.budgets||[]).map(b=>{const cc=b.costcentre||'',month=b.month||'',budget=+b.amount||0,actual=(DB.expenses||[]).filter(e=>(e.costcentre||e.site||'')==cc&&String(e.date||'').startsWith(month)).reduce((a,e)=>a+(+e.amt||0),0);return{...b,actual,variance:budget-actual}});d.innerHTML=`<form method="dialog"><h3>Budget vs actual</h3><div class="w"><table><tr><th>Month</th><th>Cost centre</th><th>Category</th><th>Budget</th><th>Actual expenses</th><th>Remaining</th></tr>${rows.map(r=>`<tr><td>${E(r.month)}</td><td>${E(r.costcentre)}</td><td>${E(r.category)}</td><td>${N(r.amount)}</td><td>${N(r.actual)}</td><td>${N(r.variance)}</td></tr>`).join('')||'<tr><td colspan="6">No budgets entered.</td></tr>'}</table></div><div class="a"><button>Close</button></div></form>`;d.showModal()};
@@ -6090,6 +6097,9 @@ async function payDlg(id,fromPos){const o=rows('rst_orders').find(x=>x._id==id),
  if(fromPos)POS=blank();MBP.redraw()}
 /* stock goes down by recipe when a bill is paid */
 async function syncStock(o){const mv=[],dg=EK.defGd();
+ const cur_=rows('rst_orders').find(x=>x._id==o._id),paidNow=o.status=='Paid';
+ if(cur_&&paidNow!=(cur_.medDone=='1')&&JP(o.lines).some(l=>l.med)){for(const l of JP(o.lines)){const r=l.med&&rows('ph_meds').find(x=>x._id==l.med);if(r)await op('ph_meds','put',[{...r,qty:Math.round((n(r.qty)+(paidNow?-1:1)*n(l.qty))*100)/100}])}
+  await op('rst_orders','put',[{...cur_,medDone:paidNow?'1':''}])}
  const old=(DB.stockmoves||[]).filter(m=>m.vchId==o._id).map(m=>m._id);if(old.length)await op('stockmoves','del',old);
  if(o.status=='Paid'&&on('rst_stock',1))oLines(o).filter(l=>l.st!='Void').forEach(l=>{const m=menuItems().find(x=>x._id==l.id)||menuItems().find(x=>lc(x.name)==lc(l.name))||(l.stock?{name:l.name,stock:l.stock,sqty:1}:null);if(!m)return;const q=n(l.qty),rc=recipe(m);
   const add=(it,qty,type)=>MBP_alloc(it,it.godown||dg,qty).forEach(a=>mv.push({date:o.date,type,item:it.item,godown:it.godown||dg,batch:a.batch,mfg:a.mfg,exp:a.exp,qty:-a.qty,ref:o.no,note:'Restaurant order '+o.no+': '+m.name}));
@@ -6151,12 +6161,12 @@ screens.rst_rep={html:()=>{const L=paid(),T=L.reduce((a,o)=>{const c=calc(o);ret
  const hrs=Array(24).fill(0);L.forEach(o=>{hrs[+String(o.time||'0:0').split(':')[0]||0]+=calc(o).tot});const hm=Math.max(1,...hrs);
  const pays={};L.forEach(o=>JP(o.pay).forEach(p=>pays[p.m]=(pays[p.m]||0)+n(p.a)));
  return `<h2>Restaurant reports</h2><p class="sub">Paid orders in the period.</p><div class="bar"><label>From <input type="date" value="${RR.from}" onchange="MBP.rr.set('from',this.value)"></label><label>To <input type="date" value="${RR.to}" onchange="MBP.rr.set('to',this.value)"></label><button onclick="MBP.rr.csv()">Export CSV</button><button onclick="print()">Print</button></div>
- <div class="mbp-k"><div class="good"><b>${f2(T.t)}</b><small>total sales incl. VAT (${cs()})</small></div><div><b>${L.length}</b><small>orders</small></div><div><b>${L.length?f2(T.t/L.length):'-'}</b><small>average bill</small></div><div><b>${f2(T.v)}</b><small>VAT collected</small></div><div><b>${f2(T.sv)}</b><small>service charge</small></div><div><b>${f2(T.d)}</b><small>discounts given</small></div><div><b>${T.g||'-'}</b><small>guests</small></div></div>
- <h3>Sales by type</h3><div class="w"><table>${grp(L,o=>o.type).map(([k,a])=>`<tr><td>${e(k)}</td><td class="a">${a.length} orders</td><td class="a">${f2(a.reduce((s,o)=>s+calc(o).tot,0))}</td></tr>`).join('')||'<tr><td class="m">No sales.</td></tr>'}</table></div>
+ <div class="mbp-k"><div class="good"><b>${f2(T.t)}</b><small>total sales incl. VAT (${cs()})</small></div><div><b>${L.filter(o=>!o.retOf).length}</b><small>orders (returns not counted)</small></div><div><b>${L.filter(o=>!o.retOf).length?f2(T.t/L.filter(o=>!o.retOf).length):'-'}</b><small>average bill</small></div><div><b>${f2(T.v)}</b><small>VAT collected</small></div><div><b>${f2(T.sv)}</b><small>service charge</small></div><div><b>${f2(T.d)}</b><small>discounts given</small></div><div><b>${T.g||'-'}</b><small>guests</small></div></div>
+ <h3>Sales by type</h3><div class="w"><table>${grp(L,o=>o.type).map(([k,a])=>`<tr><td>${e(k)}</td><td class="a">${a.filter(o=>!o.retOf).length} orders</td><td class="a">${f2(a.reduce((s,o)=>s+calc(o).tot,0))}</td></tr>`).join('')||'<tr><td class="m">No sales.</td></tr>'}</table></div>
  <h3>Payment methods</h3><div class="w"><table>${Object.entries(pays).map(([k,v])=>`<tr><td>${e(k)}</td><td class="a">${f2(v)}</td></tr>`).join('')||'<tr><td class="m">-</td></tr>'}</table></div>
  <h3>Sales by category</h3><div class="w"><table>${Object.entries(byCat).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<tr><td>${e(k)}</td><td class="a">${f2(v)}</td><td style="width:40%"><div class="mbp-bar"><i style="width:${Math.round(v/Math.max(...Object.values(byCat))*100)}%"></i></div></td></tr>`).join('')||'<tr><td class="m">-</td></tr>'}</table></div>
  <h3>Best sellers and food cost</h3><div class="w"><table><tr><th>Dish</th><th>Category</th><th class="a">Qty</th><th class="a">Sales</th><th class="a">Food cost</th><th class="a">Margin</th></tr>${top.slice(0,25).map(([k,v])=>`<tr><td>${e(k)}</td><td>${e(v.cat)}</td><td class="a">${v.q}</td><td class="a">${f2(v.r)}</td><td class="a">${v.c?f2(v.c):''}</td><td class="a">${v.c?f2(v.r-v.c)+' ('+R2((v.r-v.c)/v.r*100)+'%)':''}</td></tr>`).join('')||'<tr><td colspan="6" class="m">-</td></tr>'}</table></div>
- <h3>Sales by waiter</h3><div class="w"><table>${grp(L,o=>o.waiter||'-').map(([k,a])=>`<tr><td>${e(k)}</td><td class="a">${a.length} orders</td><td class="a">${f2(a.reduce((s,o)=>s+calc(o).tot,0))}</td></tr>`).join('')||'<tr><td class="m">-</td></tr>'}</table></div>
+ <h3>Sales by waiter</h3><div class="w"><table>${grp(L,o=>o.waiter||'-').map(([k,a])=>`<tr><td>${e(k)}</td><td class="a">${a.filter(o=>!o.retOf).length} orders</td><td class="a">${f2(a.reduce((s,o)=>s+calc(o).tot,0))}</td></tr>`).join('')||'<tr><td class="m">-</td></tr>'}</table></div>
  <h3>Sales by hour</h3><div class="w"><table>${hrs.map((v,h)=>v?`<tr><td>${pad(h)}:00</td><td class="a">${f2(v)}</td><td style="width:50%"><div class="mbp-bar"><i style="width:${Math.round(v/hm*100)}%"></i></div></td></tr>`:'').join('')||'<tr><td class="m">-</td></tr>'}</table></div>`}};
 
 /* ---- post a day to the books ---- */
@@ -6170,7 +6180,7 @@ MBP.rd={d(v){PD.d=v;MBP.redraw()},async post(){
  const party=walkParty();await ensureParty(party);const done=[];
  if(cashOrders.length){let tx=0,vat=0,tot=0;const pm={};cashOrders.forEach(o=>{const c=calc(o);tx+=c.tx;vat+=c.vat;tot+=c.tot;JP(o.pay).forEach(p=>pm[p.m]=(pm[p.m]||0)+n(p.a))});tx=R2(tx);vat=R2(vat);tot=R2(tot);
   const no=uniqNo('invoices','POS-'+PD.d.replace(/-/g,'')),rate=vatPct();
-  await op('invoices','put',[{no,type:'Sales (to client)',party,date:PD.d,due:PD.d,desc:'Restaurant sales '+dmy(PD.d)+' ('+cashOrders.length+' orders)',amt:String(tx),vatx:vat>0?'Yes':'No',vat:String(vat),tot:String(tot),status:'Paid',pd:PD.d,job:'Restaurant POS',terms:'Cash / card sale',mode:'Accounting-wise',lines:JSON.stringify({d:0,rows:[{desc:'Food & beverage sales (POS day summary)',unit:tx,qty:1}]})}]);
+  await op('invoices','put',[{no,type:'Sales (to client)',party,date:PD.d,due:PD.d,desc:'Counter sales '+dmy(PD.d)+' ('+cashOrders.length+' orders)',amt:String(tx),vatx:vat>0?'Yes':'No',vat:String(vat),tot:String(tot),status:'Paid',pd:PD.d,job:'Restaurant POS',terms:'Cash / card sale',mode:'Accounting-wise',lines:JSON.stringify({d:0,rows:[{desc:'Counter sales (POS day summary)',unit:tx,qty:1}]})}]);
   for(const [m,a] of Object.entries(pm)){const amt=R2(a);if(!(amt>0))continue;const code=m.startsWith('Cash')?'CASH':m.startsWith('Card')?'CARD':'ONLINE';
    await op('receipts','put',[{no:uniqNo('receipts','RCT-'+PD.d.replace(/-/g,'')+'-'+code),date:PD.d,party,inv:no,vatx:'No',taxable:String(amt),vat:'0',amt:String(amt),pay:m.startsWith('Cash')?'Cash':m.startsWith('Card')?'Card':'Bank transfer',ref:'Restaurant POS '+dmy(PD.d)}])}
   cashOrders.forEach(o=>done.push([o._id,no]));}
@@ -6235,6 +6245,7 @@ function applyMode(){const d=$('#dlg'),sel=d&&d.querySelector('select[name="mode
  let hint=d.querySelector('#mbpModeHint');if(!hint){hint=document.createElement('small');hint.id='mbpModeHint';hint.className='m';sel.parentElement.appendChild(hint)}
  const ac=sel.value==AW;
  hint.textContent=ac?'Accounting-wise: enter ledger / account names and amounts only (for example '+(isB?'Purchase A/c, Freight inward':'Sales A/c, Service income')+'). No stock is moved.':'Item-wise: choose stock items with quantity and rate. Stock goes '+(isB?'in':'out')+' automatically from the godown you choose.';
+ hint.textContent+=' Press Ctrl+H to switch.';
  if(!box)return;
  const tune=()=>{const t=box.querySelector('table');if(!t)return;const th=[...t.rows[0].cells];
   const idx=s=>th.findIndex(c=>c.textContent.trim().startsWith(s));
@@ -6242,7 +6253,7 @@ function applyMode(){const d=$('#dlg'),sel=d&&d.querySelector('select[name="mode
   if(th[di]&&!th[di].dataset.o)th[di].dataset.o=th[di].textContent;if(th[ui]&&!th[ui].dataset.o)th[ui].dataset.o=th[ui].textContent;
   if(th[di])th[di].textContent=ac?'Ledger / account':th[di].dataset.o;if(th[ui])th[ui].textContent=ac?'Amount':th[ui].dataset.o;
   [...t.rows].forEach(r=>{[gi,qi].forEach(i=>{if(i>=0&&r.cells[i]&&r.cells[i].tagName)r.cells[i].style.display=ac?'none':''})});
-  if(ac)t.querySelectorAll('[data-k="qty"]').forEach(x=>{if(!x.value||+x.value!=1){x.value='1';x.dispatchEvent(new Event('input',{bubbles:true}))}});
+  ekKeepAmounts(d,t,ac);
   const dl=box.querySelector('#ilDesc');if(dl){if(!dl.dataset.o)dl.dataset.o=dl.innerHTML;
    dl.innerHTML=ac?[...new Set((DB.ledgers||[]).filter(l=>(window.PLX||[]).includes(l.grp)).map(l=>l.name).concat(isB?['Purchase A/c','Freight inward','Customs duty','Other direct expenses']:['Sales A/c','Service income','Other income','Freight outward']))].map(x=>`<option value="${e(x)}">`).join(''):dl.dataset.o}};
  tune();
@@ -6278,7 +6289,7 @@ function itemData(){const V=vouchers(),det=[],sum={};V.forEach(r=>{const L=lines
   if(x.mode==IW){const s=sum[x.item]||(sum[x.item]={item:x.item,qty:0,amt:0,vat:0,n:new Set()});s.qty+=x.qty;s.amt+=x.amt;s.vat+=x.vat;s.n.add(r.no)}})});
  return{det,sum:Object.values(sum).sort((a,b)=>b.amt-a.amt)}}
 function acctData(){return vouchers().map(r=>{const t=n(r.amt),v=vatOf(r);return{date:r.date,no:r.no,party:r.party,led:linesOf(r).map(l=>l.desc).filter(Boolean).slice(0,3).join(', '),amt:t,vat:R2(v),tot:R2(t+v),mode:r.mode==AW?AW:IW,st:r.status||''}}).sort((a,b)=>String(a.date).localeCompare(String(b.date)))}
-MBP.rg={set(k,v){R[k]=v;MBP.redraw()},q(v){R.q=v;$('#mbpTb').innerHTML=body()},
+MBP.rg={flip(){R.view=R.view=='item'?'acct':'item';MBP.redraw()},set(k,v){R[k]=v;MBP.redraw()},q(v){R.q=v;$('#mbpTb').innerHTML=body()},
  csv(){if(R.view=='item'){const d=itemData();csvOut(R.kind+'-register-itemwise',['Date','Voucher','Party','Item','Qty','Rate','Amount','VAT','Entry mode'],d.det.map(x=>[x.date,x.no,x.party,x.item,x.qty,x.rate,x.amt,x.vat,x.mode]))}
   else csvOut(R.kind+'-register-accounting',['Date','Voucher','Party','Ledger / description','Taxable','VAT','Total','Entry mode','Status'],acctData().map(x=>[x.date,x.no,x.party,x.led,x.amt,x.vat,x.tot,x.mode,x.st]))}};
 function body(){if(R.view=='item'){const d=itemData();const T=d.sum.reduce((a,s)=>({q:a.q+s.qty,m:a.m+s.amt,v:a.v+s.vat}),{q:0,m:0,v:0});
@@ -6286,13 +6297,13 @@ function body(){if(R.view=='item'){const d=itemData();const T=d.sum.reduce((a,s)
   <h3>Voucher lines</h3><div class="w"><table><tr><th>Date</th><th>Voucher</th><th>Party</th><th>Item / ledger</th><th class="a">Qty</th><th class="a">Rate</th><th class="a">Amount</th><th class="a">VAT</th><th>Mode</th></tr>${d.det.map(x=>`<tr><td>${dmy(x.date)}</td><td>${e(x.no)}</td><td>${e(x.party)}</td><td>${e(x.item)}</td><td class="a">${x.mode==IW?f2(x.qty):''}</td><td class="a">${x.mode==IW?f2(x.rate):''}</td><td class="a">${f2(x.amt)}</td><td class="a">${f2(x.vat)}</td><td>${x.mode}</td></tr>`).join('')||'<tr><td colspan="9" class="m">-</td></tr>'}</table></div>`}
  const L=acctData(),T=L.reduce((a,x)=>({m:a.m+x.amt,v:a.v+x.vat,t:a.t+x.tot}),{m:0,v:0,t:0}),P={},Mo={};L.forEach(x=>{const p=P[x.party]||(P[x.party]={n:0,m:0,v:0,t:0});p.n++;p.m+=x.amt;p.v+=x.vat;p.t+=x.tot;const k=String(x.date).slice(0,7),o=Mo[k]||(Mo[k]={n:0,m:0,v:0,t:0});o.n++;o.m+=x.amt;o.v+=x.vat;o.t+=x.tot});
  const rw=(k,p)=>`<tr><td>${e(k)}</td><td class="a">${p.n}</td><td class="a">${f2(p.m)}</td><td class="a">${f2(p.v)}</td><td class="a">${f2(p.t)}</td></tr>`;
- return `<h3>Vouchers</h3><div class="w"><table><tr><th>Date</th><th>Voucher</th><th>Party</th><th>Ledger / description</th><th class="a">Taxable</th><th class="a">VAT</th><th class="a">Total</th><th>Mode</th><th>Status</th></tr>${L.map(x=>`<tr><td>${dmy(x.date)}</td><td>${e(x.no)}</td><td>${e(x.party)}</td><td>${e(x.led)}</td><td class="a">${f2(x.amt)}</td><td class="a">${f2(x.vat)}</td><td class="a"><b>${f2(x.tot)}</b></td><td>${x.mode}</td><td>${e(x.st)}</td></tr>`).join('')||'<tr><td colspan="9" class="m">No vouchers in this period.</td></tr>'}<tr><th colspan="4">Total</th><th class="a">${f2(T.m)}</th><th class="a">${f2(T.v)}</th><th class="a">${f2(T.t)}</th><th colspan="2"></th></tr></table></div>
+ return `<h3>Vouchers</h3><div class="w"><table><tr><th>Date</th><th>Voucher</th><th>Party</th><th>Ledger / description</th><th class="a">Taxable</th><th class="a">VAT</th><th class="a">Total</th><th>Mode</th><th>Status</th></tr>${L.map(x=>`<tr><td>${dmy(x.date)}</td><td>${e(x.no)}</td><td>${e(x.party)}</td><td>${e(x.led)}</td><td class="a">${f2(x.amt)}</td><td class="a">${f2(x.vat)}</td><td class="a"><b>${f2(x.tot)}</b></td><td>${x.mode}</td><td>${e(x.st)} ${ekPayBtnNo(x.no,R.kind)}</td></tr>`).join('')||'<tr><td colspan="9" class="m">No vouchers in this period.</td></tr>'}<tr><th colspan="4">Total</th><th class="a">${f2(T.m)}</th><th class="a">${f2(T.v)}</th><th class="a">${f2(T.t)}</th><th colspan="2"></th></tr></table></div>
  <h3>By ledger (accounting-wise lines)</h3><div class="w"><table><tr><th>Ledger</th><th class="a">Amount</th></tr>${(()=>{const m={};vouchers().filter(r=>r.mode==AW).forEach(r=>(MBP.lineRows?MBP.lineRows(r):[]).forEach(l=>m[l.desc]=(m[l.desc]||0)+l.amt));return Object.entries(m).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<tr><td>${e(k)}</td><td class="a">${f2(v)}</td></tr>`).join('')||'<tr><td colspan="2" class="m">-</td></tr>'})()}</table></div>
  <h3>By ${R.kind=='Sales'?'customer':'supplier'}</h3><div class="w"><table><tr><th>Party</th><th class="a">Vouchers</th><th class="a">Taxable</th><th class="a">VAT</th><th class="a">Total</th></tr>${Object.entries(P).sort((a,b)=>b[1].t-a[1].t).map(([k,p])=>rw(k,p)).join('')||'<tr><td colspan="5" class="m">-</td></tr>'}</table></div>
  <h3>By month</h3><div class="w"><table><tr><th>Month</th><th class="a">Vouchers</th><th class="a">Taxable</th><th class="a">VAT</th><th class="a">Total</th></tr>${Object.entries(Mo).sort().map(([k,p])=>rw(k,p)).join('')||'<tr><td colspan="5" class="m">-</td></tr>'}</table></div>`}
 screens.reg={html:()=>{const parties=[...new Set(rows('invoices').filter(r=>String(r.type||'').startsWith(R.kind=='Sales'?'Sales':'Bill')).map(r=>r.party).filter(Boolean))].sort();
  return `<h2>Sales & purchase register</h2><p class="sub">The same vouchers viewed item-wise (what was bought or sold) or accounting-wise (parties, VAT, totals). Amounts are before credit / debit notes.</p>
- <div class="tabs"><button class="${R.kind=='Sales'?'on':''}" onclick="MBP.rg.set('kind','Sales')">Sales</button><button class="${R.kind=='Purchase'?'on':''}" onclick="MBP.rg.set('kind','Purchase')">Purchases</button><span style="width:14px"></span><button class="${R.view=='item'?'on':''}" onclick="MBP.rg.set('view','item')">Item-wise</button><button class="${R.view=='acct'?'on':''}" onclick="MBP.rg.set('view','acct')">Accounting-wise</button></div>
+ <div class="tabs"><button class="${R.kind=='Sales'?'on':''}" onclick="MBP.rg.set('kind','Sales')">Sales</button><button class="${R.kind=='Purchase'?'on':''}" onclick="MBP.rg.set('kind','Purchase')">Purchases</button><span style="width:14px"></span><button class="${R.view=='item'?'on':''}" onclick="MBP.rg.set('view','item')">Item-wise</button><button class="${R.view=='acct'?'on':''}" onclick="MBP.rg.set('view','acct')">Accounting-wise</button><small class="m"> Ctrl+H switches</small></div>
  <div class="bar"><label>From <input type="date" value="${R.from}" onchange="MBP.rg.set('from',this.value)"></label><label>To <input type="date" value="${R.to}" onchange="MBP.rg.set('to',this.value)"></label><label>Party <select onchange="MBP.rg.set('party',this.value)"><option value="">All</option>${parties.map(p=>`<option ${lc(p)==lc(R.party)?'selected':''}>${e(p)}</option>`).join('')}</select></label><input placeholder="Search" value="${e(R.q)}" oninput="MBP.rg.q(this.value)"><button onclick="MBP.rg.csv()">Export CSV</button><button onclick="print()">Print</button></div><div id="mbpTb">${body()}</div>`}};
 })();
 /* make sure the new lists exist even if the program was already opened when this block loaded */
@@ -6382,8 +6393,8 @@ function extra(name){
   const inv=(DB.invoices||[]).find(i=>i.no==t.inv);if(!inv||!live(inv))return;
   const led=inv.mode==AW?firstLed(inv):(inv.sled||defOf(inv));if(lc(led)!=k)return;
   const a=n(t.amt);if(!a)return;
-  const s=isSale(inv),cn=String(t.type||'').startsWith('Credit'),toDr=s?cn:!cn;
-  out.push({d:t.date,doc:t.no||t.inv,x:(cn?'Credit note':'Debit note')+' against '+inv.no+(inv.party?' - '+inv.party:''),dr:toDr?a:0,cr:toDr?0:a});
+  const s=isSale(inv),cn=isCr(t),toDr=s?cn:!cn;
+  out.push({d:t.date,doc:t.no||t.inv,x:(String(t.type).startsWith('Credit')?'Credit note':'Debit note')+' against '+inv.no+(inv.party?' - '+inv.party:''),dr:toDr?a:0,cr:toDr?0:a});
  });
  return out;
 }
@@ -6588,7 +6599,7 @@ MBP.screens.bz_dash={html:()=>{const T=TY[bizOf()];if(!T)return '<h2>Dashboard</
   cards+=`<div style="border:1px solid rgba(128,128,128,.35);border-radius:10px;padding:10px 12px"><small class="m">${E2(title)}</small><div style="font-size:24px;font-weight:700">${R.length}</div><div style="font-size:12px">${st}</div>${td!==null?`<div style="font-size:12px">Today: <b>${td}</b></div>`:''}${b?`<div style="font-size:12px">Balance due: <b>${cu()} ${N(b)}</b></div>`:''}${sm?`<div style="font-size:12px">Total value: <b>${cu()} ${N(sm)}</b></div>`:''}</div>`;
   R.filter(r=>c.warn&&c.warn(r)).forEach(r=>{att+=`<tr><td>${E2(title)}</td><td>${E2(party(c,r)||r.name||'')}</td><td>${E2(r.no||r.code||'')}</td><td>${E2(r.due||r.end||r.exp||'')}</td><td>${E2(r.status||'')}</td><td>${r.phone?`<button onclick="BZX.wa('${col}','${r._id}')">WhatsApp</button>`:''}</td></tr>`})});
  return `<h2>${E2(T.l)} dashboard</h2><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin:10px 0">${cards}</div><h3>Needs attention (overdue, expiring or low stock)</h3><div class="w"><table><tr><th>List</th><th>Name</th><th>No.</th><th>Date</th><th>Status</th><th></th></tr>${att||'<tr><td colspan="6" class="m">Nothing needs attention.</td></tr>'}</table></div>`}};
-const _bn=buildNav;buildNav=function(){_bn.apply(this,arguments);try{const h=document.querySelector('#nav .bzn');if(h&&!document.querySelector('#nav [data-k="bz_dash"]'))h.insertAdjacentHTML('afterend',`<button class="sub bzn${cur=='bz_dash'?' on':''}" data-pdfd="1" data-k="bz_dash" onclick="show('bz_dash')"><span>Dashboard</span></button>`)}catch(x){}};
+const _bn=buildNav;buildNav=function(){_bn.apply(this,arguments);try{const h=document.querySelector('#nav .bzn');if(false)h.insertAdjacentHTML('afterend',`<button class="sub bzn${cur=='bz_dash'?' on':''}" data-pdfd="1" data-k="bz_dash" onclick="show('bz_dash')"><span>Dashboard</span></button>`)}catch(x){}};
 const _rd=render;render=function(){_rd.apply(this,arguments);try{const c=CF[cur],bar=document.querySelector('#v .bar');if(!c||!bar||bar.querySelector('.bzP'))return;
  const mk=(cl,t,f)=>{const b=document.createElement('button');b.className=cl;b.textContent=t;b.onclick=f;bar.appendChild(b)};
  mk('bzP','Print job card / ticket',prt);
@@ -6719,7 +6730,7 @@ M.goq=v=>{const g=document.getElementById('mctG');if(g)g.innerHTML=go_(v).match(
 M.open=k=>{M.hide();try{show(k);}catch(e){console.error(e)}};
 document.getElementById('mctX').onclick=M.hide;
 box.addEventListener('click',e=>{if(e.target===box)M.hide()});
-document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&!e.altKey&&e.key.toLowerCase()=='k'&&M.saved()!='AE'){e.preventDefault();M.show('go')}else if(e.key=='Escape'&&box.classList.contains('on'))M.hide()});
+document.addEventListener('keydown',e=>{if(e.key=='Escape'&&box.classList.contains('on'))M.hide()});
 
 /* ---------- menu button ---------- */
 function addNav(){try{const n=document.getElementById('nav');if(!n)return;const old=n.querySelector('[data-k="mct"]');if(M.saved()=='AE'){if(old)old.remove();return}if(old)return;const f=n.querySelector('button[data-k]');if(!f)return;
@@ -7026,6 +7037,12 @@ if(typeof window.gratDlg=='function'){const _g=window.gratDlg;window.gratDlg=fun
 .tc .grid2 small{display:block;font-weight:400}
 .tc .pad button{background:#555a63;color:#fff;font-size:20px}
 @media(max-width:900px){.tc .body{grid-template-columns:1fr 1fr}.tc .list,.tc .grid2{grid-column:1/-1}}
+#dlg.inv{width:min(1100px,96vw)!important;max-width:96vw!important}
+#dlg.inv form{grid-template-columns:repeat(4,minmax(0,1fr))!important;align-items:start;column-gap:16px}
+@media(max-width:900px){#dlg.inv form{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+#dlg.inv .fg{grid-template-columns:repeat(4,minmax(0,1fr));align-items:end;gap:4px 16px}
+#dlg.inv table{width:100%}#dlg.inv table input,#dlg.inv table select{width:100%;box-sizing:border-box}#dlg.inv th:first-child{width:42%}
+@media(max-width:900px){#dlg.inv .fg{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 <script>
 (function(){
@@ -7034,14 +7051,15 @@ const COL=['#2f62c9','#b63a45','#5d4037','#8a7a1f','#c2506a','#3b7d3a','#a8581f'
 const blank=()=>({id:'',lines:[],sel:-1,cat:'All',num:'',type:'Takeaway',table:'',cust:'',addr:'',q:''});
 const S={rest:blank(),shop:blank()};let M_='rest',busy=false;
 const P=()=>S[M_],shop=()=>M_=='shop';
-const all=()=>shop()?rows('inventory').filter(x=>x.kind!='Service'&&x.item).map(x=>({id:x._id,name:x.item,cat:x.scat||x.cat||'Other',price:n(x.price),code:x.barcode||'',stock:x.item}))
+const med=()=>shop()&&bizOf()=='clinic';
+const all=()=>med()?rows('ph_meds').filter(x=>x.name).map(x=>({id:x._id,name:x.name,cat:x.exp&&x.exp<td()?'Expired':'Medicines',price:n(x.price),code:x.batch||'',med:x._id,exp:x.exp,have:n(x.qty)})).concat(rows('inventory').filter(x=>x.item&&x.kind=='Service').map(x=>({id:x._id,name:x.item,cat:'Services',price:n(x.price),code:''}))):shop()?rows('inventory').filter(x=>x.item).map(x=>({id:x._id,name:x.item,cat:x.scat||x.cat||'Other',price:n(x.price),code:x.barcode||'',stock:x.kind=='Service'?'':x.item}))
  :rows('rst_menu').filter(x=>x.avail!='No').map(x=>({id:x._id,name:x.name,cat:x.cat||'Other',price:n(x.price),station:x.station}));
 const vat=()=>{const v=shop()?'':sv('rst_vat','');return v===''?n(DB.settings.vat):n(v)};
-const order=()=>{const p=P();return{type:shop()?'Counter':p.type,table:p.type=='Dine-in'&&!shop()?p.table:'',cust:p.cust,addr:p.addr,lines:JSON.stringify(p.lines),vatPct:vat(),svcPct:!shop()&&p.type=='Dine-in'?n(sv('rst_svc',0)):0,delivery:!shop()&&p.type=='Delivery'?n(sv('rst_delfee',0)):0,disc:0,discType:'pct',waiter:(window.ME&&ME.u)||''}};
+const order=()=>{const p=P();return{type:shop()?'Counter':p.type,table:p.type=='Dine-in'&&!shop()?p.table:'',cust:p.cust,addr:p.addr,lines:JSON.stringify(p.lines),vatPct:vat(),svcPct:!shop()&&p.type=='Dine-in'?n(sv('rst_svc',0)):0,delivery:!shop()&&p.type=='Delivery'?n(sv('rst_delfee',0)):0,disc:n(p.disc),discType:p.discType||'pct',waiter:(window.ME&&ME.u)||''}};
 const draw=()=>MBP.redraw();
-function add(m){const p=P();if(!(m.price>0))return say(m.name+' has no selling price. Add the price first.');
+function add(m){const p=P();if(m.exp&&m.exp<td())return say(m.name+' expired on '+m.exp+'. Do not sell it.');if(m.med&&p.lines.filter(l=>l.med==m.id).reduce((a,l)=>a+n(l.qty),0)+(n(p.num)||1)>m.have)return say('Only '+m.have+' of '+m.name+' in stock.');if(!(m.price>0))return say(m.name+' has no selling price. Add the price first.');
  const q=n(p.num)||1;let i=p.lines.findIndex(l=>l.id==m.id&&!l.sent&&l.price==m.price);
- if(i<0){p.lines.push({id:m.id,name:m.name,price:m.price,qty:q,stock:m.stock,cat:m.cat,station:m.station});i=p.lines.length-1}else p.lines[i].qty=R2(n(p.lines[i].qty)+q);
+ if(i<0){p.lines.push({id:m.id,name:m.name,price:m.price,qty:q,stock:m.stock,med:m.med,cat:m.cat,station:m.station});i=p.lines.length-1}else p.lines[i].qty=R2(n(p.lines[i].qty)+q);
  p.sel=i;p.num='';draw()}
 async function save(){const p=P();if(!p.lines.length)return null;
  if(!shop()&&p.type=='Dine-in'&&!p.table){await say('Choose a table first.');return null}
@@ -7054,7 +7072,7 @@ async function settle(quick){if(busy)return;busy=true;try{const o=await save();i
  if(quick){const c=MBP.tc.calc(o),done={...o,status:'Paid',pay:JSON.stringify([{m:quick,a:c.tot}]),paid:c.tot,change:0,total:c.tot,sub:c.sub,discAmt:c.dsc,svcAmt:c.svc,vatAmt:c.vat,payTime:td()+' '+nowT()};
   await op('rst_orders','put',[done]);await MBP.tc.sync(done);MBP.tc.bill({...done,...c},[{m:quick,a:c.tot}])}
  else await MBP.ro.pay(o._id);
- if((rows('rst_orders').find(x=>x._id==o._id)||{}).status=='Paid')reset()}finally{busy=false}}
+ if((rows('rst_orders').find(x=>x._id==o._id)||{}).status=='Paid'){reset()}}finally{busy=false}}
 MBP.pos={
  add:id=>{const m=all().find(x=>x.id==id);if(m)add(m)},
  cat:i=>{P().cat=i<0?'All':cats()[i];draw()},
@@ -7071,7 +7089,7 @@ MBP.pos={
   p.lines.forEach(l=>l.sent=l.qty);await op('rst_orders','put',[{...o,lines:JSON.stringify(p.lines),kst:'New',ksent:td()+' '+nowT()}]);MBP.tc.kot(o,fresh);reset()},
  settle,
  open(){P().list=!P().list;draw()},
- load(id){const o=rows('rst_orders').find(x=>x._id==id),p=blank();Object.assign(p,{id,lines:JP(o.lines),type:o.type,table:o.table||'',cust:o.cust||'',addr:o.addr||''});S[M_]=p;draw()},
+ load(id){const o=rows('rst_orders').find(x=>x._id==id),p=blank();Object.assign(p,{id,disc:o.disc,discType:o.discType,lines:JP(o.lines),type:o.type,table:o.table||'',cust:o.cust||'',addr:o.addr||''});S[M_]=p;draw()},
  reprint(){const o=rows('rst_orders').filter(x=>x.status=='Paid'&&(x.type=='Counter')==shop()).slice(-1)[0];if(!o)return say('No paid bill yet.');MBP.tc.bill({...o,...MBP.tc.calc(o)},JP(o.pay))}
 };
 const cats=()=>[...new Set(all().map(x=>x.cat))].sort();
@@ -7080,21 +7098,299 @@ function html(){const p=P(),C=cats(),c=MBP.tc.calc(order()),q=lc(p.q);
  const items=all().filter(m=>(p.cat=='All'||m.cat==p.cat)&&(!q||lc(m.name).includes(q)||lc(m.code).includes(q)));
  const held=rows('rst_orders').filter(o=>(o.status=='Open'||o.status=='Billed')&&(o.type=='Counter')==shop());
  const no=p.id?(rows('rst_orders').find(x=>x._id==p.id)||{}).no:'New';
- return `<div class="tc"><div class="hd"><span>User: ${e((window.ME&&ME.u)||'')}</span><span>Bill no: ${e(no)}</span><span>${MBP.dmy(td())} ${nowT()}</span><span>Qty: ${R2(p.lines.reduce((a,l)=>a+n(l.qty),0))} | Items: ${p.lines.length}</span></div>
+ return `<div class="tc"><div class="hd"><span>${shop()?tcName():'Cafeteria / restaurant POS'}</span><span>User: ${e((window.ME&&ME.u)||'')}</span><span>Bill no: ${e(no)}</span><span>${MBP.dmy(td())} ${nowT()}</span><span>Qty: ${R2(p.lines.reduce((a,l)=>a+n(l.qty),0))} | Items: ${p.lines.length}</span></div>
  <div class="tabs2">${shop()?`<input id="tcScan" placeholder="Scan barcode or type item name, then Enter" style="flex:1;padding:12px;background:#fff" value="${e(p.q)}" onkeydown="if(event.key=='Enter'){event.preventDefault();event.stopPropagation();MBP.pos.scan(this.value)}">`
  :['Dine-in','Takeaway','Delivery','Online'].map(t=>btn(t,`set('type','${t}')`,p.type==t?'on':'')).join('')+(p.type=='Dine-in'?`<select onchange="MBP.pos.set('table',this.value)"><option value="">Table</option>${rows('rst_tables').map(t=>`<option ${t.name==p.table?'selected':''}>${e(t.name)}</option>`).join('')}</select>`:'')}
  <input placeholder="Customer name" style="background:#fff" value="${e(p.cust)}" onchange="MBP.pos.set('cust',this.value)"></div>
- <div class="body"><div class="col">${btn('+','step(1)')}${btn('−','step(-1)')}${btn('Change qty','qty()')}${btn('Change rate','rate()')}${btn('Remove','remove()')}${btn('Cancel entry','set(\'num\',\'\')')}</div>
+ <div class="body"><div class="col">${btn('+','step(1)')}${btn('−','step(-1)')}${btn('Change qty','qty()')}${btn('Change rate','rate()')}${btn('Remove','remove()')}${btn('Discount %','discount()')}${btn('Cancel entry','set(\'num\',\'\')')}</div>
  <div class="col list"><table><tr><th>Item</th><th>Rate</th><th>Qty</th><th>Amount</th></tr>${p.lines.map((l,i)=>`<tr class="${i==p.sel?'sel':''}" onclick="MBP.pos.pick(${i})"><td>${e(l.name)}</td><td>${N(l.price)}</td><td>${l.qty}</td><td>${N(R2(l.price*l.qty))}</td></tr>`).join('')}</table></div>
  <div class="col">${['All',...C].map((x,i)=>`<button class="c" style="background:${p.cat==x?'#111827':COL[i%COL.length]}" onclick="MBP.pos.cat(${i-1})">${e(x)}</button>`).join('')}</div>
  <div class="col pad">${['1','2','3','4','5','6','7','8','9','0','.','C'].map(k=>btn(k,`key('${k}')`)).join('')}</div>
  <div class="grid2">${p.list?held.map(o=>`<button style="background:#a8581f" onclick="MBP.pos.load('${o._id}')">${e(o.no)}<small>${e(o.table||o.cust||o.type)} | ${N(MBP.tc.calc(o).tot)}</small></button>`).join('')||'<p>No unpaid bills.</p>'
- :items.slice(0,200).map(m=>`<button style="background:${COL[(C.indexOf(m.cat)+1)%COL.length]}" onclick="MBP.pos.add('${m.id}')">${e(m.name)}<small>${N(m.price)}</small></button>`).join('')||`<p>No items yet. Add them in ${shop()?'Inventory, stock items':'Restaurant, Menu & recipes (set Type of business to Restaurant)'}.</p>`}</div></div>
- <div class="tot">Total ${N(c.tot)} ${e(DB.settings.cur||'AED')} <small>(VAT ${N(c.vat)})</small>${p.num?' | Keypad: '+e(p.num):''}</div>
- <div class="foot">${btn('Cash','settle(\'Cash\')','on')}${btn('Card','settle(\'Card\')')}${btn('Split / credit / change','settle()')}${shop()?'':btn('Print KOT','kot()')}${btn('Hold bill','hold()')}${btn('Unpaid bills ('+held.length+')','open()')}${btn('Reprint last','reprint()')}${btn('New bill','set(\'id\',\'\');MBP.pos.clear()')}</div></div>`}
+ :items.slice(0,200).map(m=>`<button style="background:${COL[(C.indexOf(m.cat)+1)%COL.length]}" onclick="MBP.pos.add('${m.id}')">${e(m.name)}<small>${N(m.price)}</small></button>`).join('')||`<p>No items yet. Add them in ${med()?'Medicines & expiry':shop()?'Inventory, stock items (goods or services)':'Restaurant, Menu & recipes (set Type of business to Restaurant)'}.</p>`}</div></div>
+ <div class="tot">Total ${N(c.tot)} ${e(DB.settings.cur||'AED')} <small>(VAT ${N(c.vat)}${c.dsc?', discount '+N(c.dsc):''})</small>${p.num?' | Keypad: '+e(p.num):''}</div>
+ <div class="foot">${btn('Cash','settle(\'Cash\')','on')}${btn('Card','settle(\'Card\')')}${btn('Split / credit / change','settle()')}${shop()?'':btn('Print KOT','kot()')}${btn('Hold bill','hold()')}${btn('Unpaid bills ('+held.length+')','open()')}${btn('Reprint last','reprint()')}${btn('Return / refund','ret()')}${btn('New bill','set(\'id\',\'\');MBP.pos.clear()')}</div></div>`}
 MBP.pos.clear=reset;
+let IVK='sale';
+const ivFix=()=>{const d=document.getElementById('dlg');if(d)d.classList.toggle('inv',cur=='invoices'&&d.open&&!!d.querySelector('table'));
+ if(d&&d.classList.contains('inv'))d.querySelectorAll('h1,h2,h3').forEach(h=>{const m=h.textContent.match(/^(Add|Edit) invoices?/i);if(m){const t=m[1]+' '+(IVK=='sale'?'sales invoice':'purchase bill');if(h.textContent!==t)h.textContent=t}});
+ if(cur!='invoices')return;const sale=IVK=='sale',v=document.getElementById('v');if(!v)return;const put=(el,t)=>{if(el&&el.textContent!==t)el.textContent=t};
+ let cnt=0,tot=0;v.querySelectorAll('tbody tr').forEach(tr=>{const x=tr.querySelector('[onclick^="edit("]');if(!x)return;const i=+x.getAttribute('onclick').match(/\d+/)[0],r=DB.invoices[i];if(!r)return;const ok=String(r.type||'').startsWith('Sales')==sale;if((tr.style.display=='none')==ok)tr.style.display=ok?'':'none';if(ok){cnt++;if(r.status!='Cancelled')tot+=(+r.amt||0)+vI(r)}});
+ const h=v.querySelector('h1,h2');put(h,sale?'Sales invoices':'Purchase bills');
+ const add=v.querySelector('[onclick^="edit(-1"]');if(add)add.outerHTML=`<button class="p iv-new" style="width:auto;margin:0" onclick="MBP.vch(${sale})">${sale?'New sales invoice':'New purchase bill'}</button>`;
+ const foot=[...v.querySelectorAll('p,div,span')].find(x=>!x.children.length||x.classList.contains('iv-foot'))&&[...v.querySelectorAll('p,div')].find(x=>/records?\. *Total/.test(x.textContent)&&x.textContent.length<90);if(foot){foot.classList.add('iv-foot');put(foot,cnt+' records. Total incl. VAT: '+N(tot))}
+ document.querySelectorAll('#nav [data-k="v_sale"],#nav [data-k="v_purch"]').forEach(x=>x.classList.toggle('on',(x.dataset.k=='v_sale')==sale))};
+new MutationObserver(()=>ivFix()).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['open']});
+for(const [k,kind] of [['v_sale','sale'],['v_purch','buy']])screens[k]={html:()=>'',init:()=>setTimeout(()=>{IVK=kind;cur='invoices';render();buildNav();ivFix()},0)};
+
+MBP.pos.discount=()=>{const p=P();if(p.num===''||n(p.num)>100)return say('Type the discount percent (0 to 100) on the keypad, then press Discount %.');p.disc=n(p.num);p.discType='pct';p.num='';draw()};
+const toPos=()=>{M_='rest';show('tc_rest')};
+window.POS_new=()=>{S.rest=blank();toPos()};
+MBP.ro.load=id=>{M_='rest';MBP.pos.load(id);toPos()};
+MBP.rf.open=name=>{const o=rows('rst_orders').find(x=>(x.status=='Open'||x.status=='Billed')&&x.table==name);if(o)return MBP.ro.load(o._id);S.rest=blank();S.rest.table=name;S.rest.type='Dine-in';toPos()};
+screens.hc_chk={init:()=>{},html:()=>{const F=[],I=DB.invoices||[],num=v=>Number(v)||0,R=k=>DB[k]||[],add=(w,no,t)=>F.push([w,no||'(no number)',t]),sale=i=>String(i.type).startsWith('Sales');
+ const seen={};I.forEach(i=>{const k=(sale(i)?'S':'P'+lc(i.party))+'|'+lc(i.no);if(seen[k])add('Invoice / bill',i.no,'Number used twice: possible double entry');seen[k]=1;
+  if(!i.party)add('Invoice / bill',i.no,'No customer or supplier');if(!i.date)add('Invoice / bill',i.no,'No date');else if(i.date>td())add('Invoice / bill',i.no,'Date is in the future');
+  if(i.tot&&Math.abs(num(i.amt)+num(i.vat)-num(i.tot))>0.01)add('Invoice / bill',i.no,'Amount plus VAT does not equal the total');
+  if(num(i.vat)&&Math.abs(num(i.vat)-num(i.amt)*num(DB.settings.vat||5)/100)>0.05)add('Invoice / bill',i.no,'VAT is not at the standard rate: confirm it (mixed or zero-rated lines can cause this)');
+  const paid=R(sale(i)?'receipts':'payments').filter(r=>r.inv==i.no&&(sale(i)||r.party==i.party)).reduce((a,r)=>a+num(r.amt),0),due=(num(i.tot)||num(i.amt)+num(i.vat))+R('notes').filter(x=>x.inv==i.no).reduce((a,x)=>a+nTot(x),0);
+  if(paid>due+0.01)add('Invoice / bill',i.no,'Paid more than the amount due by '+N(paid-due))});
+ for(const [k,w] of [['receipts','Receipt'],['payments','Payment']])R(k).forEach(r=>{if(!(num(r.amt)>0)&&!String(r.ref||'').startsWith('Restaurant'))add(w,r.no,'Amount is zero or negative');if(r.inv&&!I.some(i=>i.no==r.inv))add(w,r.no,'Refers to invoice '+r.inv+', which does not exist');else if(!r.inv&&!r.acct)add(w,r.no,'Not matched to any invoice or account')});
+ R('notes').forEach(x=>{if(!I.some(i=>i.no==x.inv))add('Credit / debit note',x.no,'Not linked to an existing invoice or bill')});
+ const okT=t=>/^\d{15}$/.test(String(t||'').replace(/\s/g,''));
+ if(!okT(DB.settings.trn))add('Company settings','TRN','Your 15-digit TRN is missing or wrong (ignore if not VAT registered)');
+ I.forEach(i=>{const who=R(sale(i)?'clients':'suppliers').find(x=>x.name==i.party),t=who&&who.trn;
+  if(!sale(i)&&num(i.vat)&&!okT(t))add('Purchase bill',i.no,'VAT is claimed but the supplier 15-digit TRN is missing or wrong: '+(i.party||''));
+  else if(t&&!okT(t))add(sale(i)?'Customer':'Supplier',i.party,'TRN is not 15 digits')});
+ const ex={};R('expenses').forEach(x=>{const k=[x.date,x.amt,lc(x.party||x.desc)].join('|');if(ex[k])add('Expense',x.desc,'Same date, amount and payee entered twice');ex[k]=1});
+ const q={};R('inventory').forEach(x=>q[x.item]=num(x.qty));R('stockmoves').forEach(m=>q[m.item]=(q[m.item]||0)+num(m.qty));Object.entries(q).forEach(([k,v])=>{if(v<-0.001)add('Stock',k,'Stock is below zero ('+v+')')});
+ return `<h2>Accounts check</h2><p class="sub">${F.length?F.length+' item(s) to review. Nothing is changed automatically.':'No problems found by these checks. This does not prove the books are complete or correct.'}</p><div class="w"><table><tr><th>Where</th><th>Number / item</th><th>What to check</th></tr>${F.map(r=>`<tr>${r.map(c=>`<td>${e(c)}</td>`).join('')}</tr>`).join('')}</table></div>`}};
+const paid=()=>rows('rst_orders').filter(o=>o.status=='Paid');
+MBP.pos.ret=async()=>{if(ME.role!='admin')return say('Only the admin can make a return.');
+ const no=lc(await prm('Bill number to return (e.g. ORD-0001)','')||'').trim();if(!no)return;
+ const o=paid().find(x=>lc(x.no)==no&&!x.retOf);if(!o)return say('No paid bill with that number.');
+ const m=(JP(o.pay)[0]||{}).m||'Cash';if(JP(o.pay).some(x=>x.m.startsWith('Credit'))||(o.discType!='pct'&&n(o.disc)))return say('This is a credit or fixed-discount bill. Make a credit note for it instead.');
+ const before=rows('rst_orders').filter(x=>x.retOf==o._id).flatMap(x=>JP(x.lines)),lines=[];
+ for(const l of JP(o.lines).filter(l=>l.st!='Void')){const left=R2(n(l.qty)+before.filter(b=>b.id==l.id&&b.price==l.price).reduce((a,b)=>a+n(b.qty),0));if(!(left>0))continue;
+  const q=n(await prm('Return how many of '+l.name+'? (up to '+left+', 0 for none)','0'));if(q>0&&q<=left)lines.push({...l,qty:-q})}
+ if(!lines.length)return;
+ const base={...o,lines:JSON.stringify(lines),delivery:0,retOf:o._id,posted:'',date:td(),time:nowT(),payTime:td()+' '+nowT(),waiter:ME.u};delete base._id;
+ const c=MBP.tc.calc(base),have=paid().filter(x=>x.date==td()&&!x.posted).flatMap(x=>JP(x.pay)).filter(x=>x.m==m).reduce((a,x)=>a+n(x.a),0);
+ if(R2(have+c.tot)<0)return say('Refund is more than today\'s unposted '+m+' sales. Make a credit note instead.');
+ const rec={...base,no:nextNo('rst_orders','ORD'),pay:JSON.stringify([{m,a:c.tot}]),paid:c.tot,change:0,total:c.tot,sub:c.sub,discAmt:c.dsc,svcAmt:c.svc,vatAmt:c.vat};
+ await op('rst_orders','put',[rec]);const r=rows('rst_orders').find(x=>x.no==rec.no),mv=[];
+ for(const l of lines){const q=-l.qty;
+  if(l.stock){const src=(DB.stockmoves||[]).filter(v=>v.vchId==o._id&&v.item==l.stock);let need=q;for(const v of src){const k=Math.min(need,-n(v.qty));if(k>0){const x={...v,qty:k,date:td(),type:'Sales return',ref:r.no,note:'Return of '+o.no,vchId:r._id};delete x._id;mv.push(x);need=R2(need-k)}}}
+  const med=l.med&&rows('ph_meds').find(x=>x._id==l.med);if(med)await op('ph_meds','put',[{...med,qty:R2(n(med.qty)+q)}])}
+ if(mv.length)await op('stockmoves','put',mv);
+ MBP.tc.bill({...r,...c},JP(r.pay));await say('Refund '+N(-c.tot)+' by '+m+'. Return bill '+r.no+'.');draw()};
+const pending=()=>{const done=new Set(rows('rst_shifts').flatMap(x=>JP(x.ids))),L=paid().filter(o=>!done.has(o._id)),pm={};L.forEach(o=>JP(o.pay).forEach(p=>pm[p.m]=R2((pm[p.m]||0)+n(p.a))));return{L,pm}};
+MBP.pos.close=async()=>{const o=n(document.getElementById('shOpen').value),v=document.getElementById('shCount').value;if(v==='')return say('Count the cash and type the amount.');
+ const{L,pm}=pending(),exp=R2(o+(pm.Cash||0)),diff=R2(n(v)-exp);
+ await op('rst_shifts','put',[{date:td(),time:nowT(),user:ME.u,opening:o,expected:exp,counted:n(v),diff,pay:JSON.stringify(pm),ids:JSON.stringify(L.map(x=>x._id))}]);
+ await say('Shift closed. Expected cash '+N(exp)+', counted '+N(n(v))+', difference '+N(diff));draw()};
+screens.tc_shift={init:()=>{},html:()=>{const{L,pm}=pending();return `<h2>Cashier shift closing</h2><p class="sub">${L.length} bills since the last closing.</p><div class="w"><table><tr><th>Payment</th><th class="a">Amount</th></tr>${Object.entries(pm).map(([k,v])=>`<tr><td>${e(k)}</td><td class="a">${N(v)}</td></tr>`).join('')}</table></div>
+ <div class="bar"><label>Opening cash <input id="shOpen" type="number" value="0"></label><label>Counted cash <input id="shCount" type="number"></label><button class="p" style="width:auto;margin:0" onclick="MBP.pos.close()">Close shift</button></div>
+ <h3>Last closings</h3><div class="w"><table><tr><th>Date</th><th>User</th><th class="a">Expected</th><th class="a">Counted</th><th class="a">Difference</th></tr>${rows('rst_shifts').slice(-15).reverse().map(x=>`<tr><td>${MBP.dmy(x.date)} ${e(x.time)}</td><td>${e(x.user)}</td><td class="a">${N(x.expected)}</td><td class="a">${N(x.counted)}</td><td class="a">${N(x.diff)}</td></tr>`).join('')}</table></div>`}};
 for(const [k,m] of [['tc_rest','rest'],['tc_shop','shop']])screens[k]={html:()=>{M_=m;return html()},init:()=>{if(m=='shop')setTimeout(()=>{const i=document.getElementById('tcScan');if(i&&!document.querySelector('dialog[open]'))i.focus()},0)}};
 screens.tc_day={html:()=>screens.rst_day.html(),init:()=>{}};
 })();
+</script>
+
+<style id="ek-pay-search">
+button.ekp{background:#1b7f3b;color:#fff;border-color:#1b7f3b}
+button.ekp.un{background:transparent;color:#c25e00;border-color:#c25e00}
+.ekf{display:inline-flex;gap:2px}.ekf button.on{background:#0b4a37;color:#fff}
+#ekS{width:min(860px,96vw);height:min(640px,90vh);max-height:90vh;padding:0;overflow:hidden}
+#ekS[open]{display:flex;flex-direction:column}
+#ekS .h{padding:12px 14px;border-bottom:1px solid var(--b)}
+#ekS input{width:100%;box-sizing:border-box;font-size:17px;padding:9px 12px;margin:0}
+#ekS .c{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}#ekS .c button{padding:3px 10px;font-size:12px}
+#ekS .c button.on{background:#0b4a37;color:#fff}
+#ekS .l{flex:1;overflow:auto;padding:6px 14px 12px}
+#ekS .r{display:flex;gap:10px;align-items:center;padding:7px 8px;border-bottom:1px solid var(--b);cursor:pointer}
+#ekS button[hidden]{display:none!important}
+#ekS .r.on{background:rgba(46,125,50,.14)}
+#ekS .r>div{flex:1;min-width:0}#ekS .r small{display:block;opacity:.75;overflow-wrap:anywhere}
+#ekS .r button{padding:3px 9px;font-size:12px}
+#ekS .f{padding:8px 14px;border-top:1px solid var(--b);display:flex;gap:10px;justify-content:space-between;align-items:center;font-size:12px}
+</style>
+<script id="ek-pay-search-js">
+/* ===== Paid / Unpaid buttons, Ctrl+H item <-> accounting switch, Ctrl+K search everything ===== */
+var EKPF={};
+const EKPAY={invoices:'status',expenses:'pay',payroll:'paid'};
+const ekIsPaid=(col,r)=>r[EKPAY[col]]=='Paid';
+function ekCanPay(col,r){
+ if(!EKPAY[col])return false;
+ if(col=='payroll')return !!ME&&ME.role=='admin';
+ if(col=='expenses')return r.pay!='Cheque';
+ return invTotal(r)>0.004; /* fully credited / cancelled invoices have nothing to pay */
+}
+function ekPayOK(col,r){const f=EKPF[col];return !EKPAY[col]||!f||(f=='Paid')==ekIsPaid(col,r)}
+function ekPayBtn(col,r){
+ if(!ekCanPay(col,r))return '';
+ const p=ekIsPaid(col,r);
+ return `<button class="ekp${p?' un':''}" onclick="ekSetPaid('${col}','${r._id}',${!p})">${p?'Mark unpaid':'Mark paid'}</button>`;
+}
+function ekPayBtnNo(no,kind){
+ const r=(DB.invoices||[]).find(x=>x.no==no&&String(x.type||'').startsWith(kind=='Sales'?'Sales':'Bill'));
+ return r?ekPayBtn('invoices',r):'';
+}
+function ekPayBar(){
+ if(!EKPAY[cur])return '';
+ const f=EKPF[cur]||'',b=(v,l)=>`<button class="${f==v?'on':''}" onclick="EKPF[cur]='${v}';SEL.clear();render()">${l}</button>`;
+ const bulk=cur!='payroll'||(ME&&ME.role=='admin')?'<button onclick="ekBulkPaid(true)">Mark selected paid</button><button onclick="ekBulkPaid(false)">Mark selected unpaid</button>':'';
+ return `<span class="ekf">${b('','All')}${b('Unpaid','Unpaid')}${b('Paid','Paid')}</span>${bulk}`;
+}
+/* returns {rec} with the new status, or {why} when it must not be changed */
+function ekPayPlan(col,r,paid){
+ const n={...r};
+ if(col=='invoices'){
+  const vs=(isS(r)?DB.receipts||[]:DB.payments||[]).filter(x=>x.inv==r.no),got=vs.reduce((a,x)=>a+S(x.amt),0),tot=invTotal(r),w=isS(r)?'receipt':'payment';
+  if(paid){
+   if(vs.length&&got<tot-0.01)return{why:r.no+': '+w+' vouchers total '+N(got)+' of '+N(tot)+'. Enter a '+w+' for the balance first.'};
+   n.status='Paid';n.pd=r.pd||today();
+  }else{
+   if(got>=tot-0.01&&vs.length)return{why:r.no+': fully covered by '+w+' vouchers. Delete or change the voucher first.'};
+   if((DB.cheques||[]).some(c=>c.status=='Cleared'&&!c.vchId&&billKey(c.ref)==billKey(r.no)))return{why:r.no+': has a cleared cheque. Change the cheque first.'};
+   n.status=got>0.005?'Partially paid':'Unpaid';n.pd='';
+  }
+ }else n[EKPAY[col]]=paid?'Paid':'Pending';
+ const g=dateGuard(col,n,r);
+ return g?{why:g}:{rec:n};
+}
+async function ekSetPaid(col,id,paid){
+ const r=(DB[col]||[]).find(x=>x._id==id);if(!r)return;
+ const p=ekPayPlan(col,r,paid);if(p.why)return say(p.why);
+ const name=col=='invoices'?r.no+' ('+r.party+') '+N(invTotal(r)):col=='payroll'?r.emp+' '+r.month:(r.party||r.desc||r.cat||'expense')+' '+N(r.amt);
+ if(!await cfm('Mark '+name+' as '+(paid?'paid':'unpaid')+'?'))return;
+ if(col=='expenses'&&paid&&!await negCashOk(col,p.rec,DB[col].indexOf(r)))return;
+ if(col=='payroll'&&paid){
+  const banks=(DB.ledgers||[]).filter(l=>l.grp=='Bank Accounts').map(l=>l.name);
+  if(banks.length){
+   const bn=await prm('Paid from which bank? Leave empty for cash.\nBanks: '+banks.join(', '),p.rec.acct||banks[0]);if(bn===null)return;
+   const hit=banks.find(x=>x.toLowerCase()==String(bn).trim().toLowerCase());
+   if(String(bn).trim()&&!hit)return say('No bank ledger named '+bn);
+   p.rec.acct=hit||'';
+  }
+ }
+ if(await op(col,'put',[p.rec])===false)return;
+ render();
+}
+async function ekBulkPaid(paid){
+ const col=cur,rows=(DB[col]||[]).filter(r=>SEL.has(r._id));
+ if(!rows.length)return say('First click a row to select it (Shift or Ctrl for more).');
+ const ok=[],skip=[];
+ rows.forEach(r=>{
+  if(!ekCanPay(col,r)||ekIsPaid(col,r)==paid)return;
+  const p=ekPayPlan(col,r,paid);p.rec?ok.push(p.rec):skip.push(p.why);
+ });
+ if(!ok.length)return say(skip.join('\n')||'Nothing to change.');
+ if(!await cfm('Mark '+ok.length+' record(s) as '+(paid?'paid':'unpaid')+'?'+(col=='payroll'&&paid?' No bank account is set; use the single button to choose a bank.':'')))return;
+ if(await op(col,'put',ok)===false)return;
+ SEL.clear();render();
+ if(skip.length)say('Not changed:\n'+skip.join('\n'));
+}
+
+/* ---- Ctrl+H : Item-wise <-> Accounting-wise ---- */
+/* switching to Accounting-wise keeps each line total; switching back restores quantity and price */
+function ekKeepAmounts(d,t,ac){
+ const keep=d._ekq||(d._ekq={});
+ t.querySelectorAll('[data-k="qty"]').forEach(q=>{
+  const j=q.dataset.j,f=k=>t.querySelector('[data-k="'+k+'"][data-j="'+j+'"]'),u=f('unit'),a=f('abs'),ds=f('desc'),tt=t.querySelector('[data-t="'+j+'"]');
+  const set=(el,v)=>{if(el&&el.value!==String(v)){el.value=v;el.dispatchEvent(new Event('input',{bubbles:true}))}};
+  if(ac){
+   if(q.value==='1'&&!(a&&+a.value))return;
+   const amt=u&&u.value!==''?String(tt&&tt.value!==''?+tt.value:Math.round(+u.value*(+q.value||1)*100)/100):'';
+   keep[j]={qty:q.value,unit:u?u.value:'',abs:a?a.value:'',amt,desc:ds?ds.value:''};
+   if(a)set(a,'');set(q,'1');if(u)set(u,amt);
+  }else{
+   const k=keep[j];if(!k)return;delete keep[j];
+   if(u&&u.value===k.amt&&(!ds||ds.value===k.desc)){set(q,k.qty);set(u,k.unit);if(a)set(a,k.abs)}
+  }
+ });
+}
+function ekModeSwitch(){
+ if(typeof DB=='undefined'||!DB||!ME||(SRV&&!TOK))return;
+ const d=$('#dlg');
+ if(d&&d.open){
+  const sel=[...d.querySelectorAll('select')].find(s=>[...s.options].some(o=>o.value=='Accounting-wise'));
+  if(!sel)return;
+  sel.value=sel.value=='Accounting-wise'?'Item-wise':'Accounting-wise';
+  sel.dispatchEvent(new Event('change',{bubbles:true}));
+  return;
+ }
+ if(cur=='reg')return MBP.rg.flip();
+ if(ME.role=='admin')show('reg');
+}
+
+/* ---- Ctrl+K : search everything ---- */
+(function(){
+ const box=document.createElement('dialog');box.id='ekS';
+ box.innerHTML='<div class="h"><input aria-label="Search everything" placeholder="Search anything: name, invoice no., amount, employee, screen..."><div class="c"></div></div><div class="l"></div><div class="f"><span>↑ ↓ to move, Enter to open, Esc to close</span><span><button type="button" data-full hidden>Open full list</button> <button type="button" data-x>Close</button></span></div>';
+ document.body.appendChild(box);
+ const inp=box.querySelector('input'),chips=box.querySelector('.c'),list=box.querySelector('.l'),full=box.querySelector('[data-full]');
+ let cat='',hits=[],at=0,data=[];
+ const nav=k=>document.querySelector('#nav button[data-k="'+k+'"]');
+ const SCREEN={fac_boms:'fac_boms_s',fac_orders:'fac_orders_s',rst_orders:'rst_orders_s',rst_menu:'rst_menu_s'};
+ const EDITABLE=['employees','payroll','invoices','maintenance','expenses','clients','jobs','attendance','inventory','documents','quality','cheques','notes','suppliers','receipts','payments','journal','ledgers','quotations','recurring'];
+ const go=k=>{show(k)};
+ const openList=(col,word)=>{show(col);if(word){q=word;tbl()}};
+ function collect(){
+  const out=[],add=(c,t,s,extra,open,more)=>out.push({c,t:String(t),s:s||'',k:(c+' '+t+' '+(s||'')+' '+(extra||'')).toLowerCase(),open,more:more||[]});
+  document.querySelectorAll('#nav button[data-k]').forEach(b=>{const k=b.dataset.k;if(k.startsWith('grp:'))return;const s=b.querySelector('span');add('Screens',(s||b).textContent.trim(),'',k,()=>go(k))});
+  add('Screens','Sales list','All sales invoices','',()=>openList('invoices','"type":"sales'));
+  add('Screens','Purchase list','All purchase bills','',()=>openList('invoices','"type":"bill'));
+  if(ME.role=='admin'){add('Screens','Country & tax','Configuration','country',()=>{show('set');cfgTab('country')});add('Screens','Company details','Configuration','',()=>{show('set');cfgTab('company')})}
+  Object.keys(M).forEach(col=>{
+   if(!Array.isArray(DB[col]))return;
+   const scr=SCREEN[col]||col;if(col!='invoices'&&!nav(scr))return;
+   DB[col].forEach(r=>{
+    if(!fyRowOK(col,r))return;
+    const sale=col=='invoices'&&isS(r),c=col=='invoices'?(sale?'Sales':'Purchases'):col=='journal'?'Journal':M[col].t;
+    const title=col=='invoices'?[r.no,r.party].filter(Boolean).join('  ·  '):col=='journal'?[r.no,(r.dr||'')+' → '+(r.cr||'')].join('  ·  '):r.name||r.no||r.item||r.emp||r.party||r.payee||r.doc||r.desc||r.cat||'(record)';
+    const sub=M[col].f.filter(f=>!f.h&&r[f[0]]!==''&&r[f[0]]!=null&&f[0]!='name').map(f=>f[1].replace(/\s*\(.*?\)/g,'')+': '+(f[2]=='num'?N(r[f[0]]):r[f[0]])).join('  |  ');
+    const raw=Object.entries(r).filter(([k])=>k!='_id').map(([,v])=>typeof v=='object'?JSON.stringify(v):v).join(' ');
+    const open=()=>{
+     show(scr);
+     const i=(DB[col]||[]).findIndex(x=>x._id==r._id);
+     if(EDITABLE.includes(col)&&i>=0){cur=col;edit(i)}
+    };
+    const more=[];
+    if(col=='employees'&&ME.role=='admin')more.push(['Ledger details',()=>{show(col);empRep(DB[col].findIndex(x=>x._id==r._id))}]);
+    if((col=='clients'||col=='suppliers'||col=='ledgers')&&nav('parties'))more.push(['Statement',()=>goLed(r.name)]);
+    if(col=='invoices')more.push(['Print',()=>pr(DB[col].findIndex(x=>x._id==r._id))]);
+    add(c,title,sub,raw,open,more);
+    Object.assign(out[out.length-1],{col,amt:S(col=='invoices'?invTotal(r):r.amt),sale});
+   });
+  });
+  return out;
+ }
+ function draw(){
+  const words=inp.value.toLowerCase().split(/\s+/).filter(Boolean);
+  const found=data.filter(x=>words.every(w=>x.k.includes(w)));
+  const count={};found.forEach(x=>count[x.c]=(count[x.c]||0)+1);
+  const names=[...new Set(data.map(x=>x.c))];
+  chips.innerHTML=[''].concat(names).map(n=>`<button type="button" class="${cat==n?'on':''}" data-c="${E(n)}">${E(n||'All')} ${n?count[n]||0:found.length}</button>`).join('');
+  let rows=cat?found.filter(x=>x.c==cat):words.length?found:found.filter(x=>x.c=='Screens');
+  const all=rows.length;hits=rows.slice(0,300);at=Math.max(0,Math.min(at,hits.length-1));
+  const money=cat&&hits.length&&['invoices','expenses','receipts','payments','journal'].includes(rows[0].col)?' · total '+N(rows.reduce((a,x)=>a+x.amt,0)):'';
+  list.innerHTML=(cat?`<p class="m">${all} record(s)${money}</p>`:'')+(hits.map((x,i)=>`<div class="r${i==at?' on':''}" data-i="${i}"><div><b>${E(x.t)}</b>${cat||x.c=='Screens'&&!words.length?'':' <small style="display:inline">'+E(x.c)+'</small>'}<small>${E(x.s)}</small></div>${x.more.map((m,j)=>`<button type="button" data-m="${j}">${m[0]}</button>`).join('')}</div>`).join('')||'<p class="m">Nothing found. Try fewer words.</p>')+(all>hits.length?`<p class="m">Showing first ${hits.length} of ${all}. Type more to narrow down.</p>`:'');
+  full.hidden=!(cat&&cat!='Screens'&&rows.length);
+ }
+ async function run(fn){
+  const d=$('#dlg');
+  box.close();
+  if(d.open){if(!await cfm('Close the open window? Anything not saved there will be lost.'))return;d.close()}
+  try{fn()}catch(e){console.error(e);say('Could not open this: '+e.message)}
+ }
+ window.ekSearch=function(){
+  if(typeof DB=='undefined'||!DB||!ME||(SRV&&!TOK))return;
+  if(box.open)return box.close();
+  data=collect();cat='';at=0;inp.value='';draw();box.showModal();inp.focus();
+ };
+ inp.addEventListener('input',()=>{at=0;draw()});
+ chips.addEventListener('click',e=>{const b=e.target.closest('[data-c]');if(!b)return;cat=b.dataset.c;at=0;draw();inp.focus()});
+ list.addEventListener('click',e=>{const row=e.target.closest('[data-i]');if(!row)return;const x=hits[+row.dataset.i],m=e.target.closest('[data-m]');run(m?x.more[+m.dataset.m][1]:x.open)});
+ full.onclick=()=>{
+  const x=hits[0];if(!x)return;
+  run(()=>x.col=='invoices'?openList('invoices',x.sale?'"type":"sales':'"type":"bill'):show(SCREEN[x.col]||x.col));
+ };
+ box.querySelector('[data-x]').onclick=()=>box.close();
+ box.addEventListener('keydown',e=>{
+  e.stopPropagation();
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()=='k'){e.preventDefault();box.close();return}
+  if(e.key=='ArrowDown'||e.key=='ArrowUp'){e.preventDefault();at+=e.key=='ArrowDown'?1:-1;draw();const r=list.querySelector('.r.on');if(r)r.scrollIntoView({block:'nearest'})}
+  else if(e.key=='Enter'&&e.target===inp){e.preventDefault();if(hits[at])run(hits[at].open)}
+ });
+})();
+window.addEventListener('keydown',e=>{
+ if(!(e.ctrlKey||e.metaKey)||e.altKey||e.shiftKey)return;
+ const k=String(e.key).toLowerCase();
+ if(k!='k'&&k!='h')return;
+ if(document.querySelector('#ekS[open]'))return;
+ e.preventDefault();e.stopPropagation();
+ if(!e.repeat)k=='k'?ekSearch():ekModeSwitch();
+},true);
 </script>
 </body></html>

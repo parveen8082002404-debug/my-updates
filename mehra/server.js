@@ -19,7 +19,54 @@ async function cloudAI(system,user,json){
   return{err:j.err||('Cloud AI error '+r.code)}}
  catch(e){return{err:'Could not reach the cloud AI: '+e.message}}}
 
-const COLS=['employees','payroll','invoices','maintenance','expenses','clients','jobs','attendance','inventory','documents','quality','cheques','notes','suppliers','receipts','payments','journal','ledgers','stockgroups','units','godowns','pricelists','stockmoves','purchaseorders','salesorders','receiptnotes','deliverynotes','stockjournals','physicalstock','rejectionsin','rejectionsout','stockcategories','materialin','materialout','quotations','recurring','budgets','costcentres','bankstatements','rst_tables','rst_resv','rst_menu','rst_orders','rst_posts','fac_boms','fac_orders','fac_logs','fac_machines','fac_qc','fac_waste','tl_orders','tl_meas','sl_appts','sl_pkgs','gr_jobs','ln_orders','cl_visits','rn_units','rn_leases','ct_projects','ct_bills','sc_students','sc_fees'];
+// Shared server-side validation. Numeric strings are accepted for existing UI/CSV compatibility.
+function validateAccountingRow(col,r){
+ const primary={invoices:'amt',notes:'amt',expenses:'amt',receipts:'amt',payments:'amt',journal:'amt',maintenance:'cost',quotations:'amt'};
+ const fields={payroll:['basic','days','allow','ot','ded','advr'],inventory:['qty','min','cost','price'],bankstatements:['debit','credit','balance'],stockmoves:['qty']};
+ if(fields[col]){
+  for(const k of fields[col]){const v=r[k];if(v==null||v==='')continue;const signed=(col==='stockmoves'&&k==='qty')||(col==='bankstatements'&&k==='balance');if(!['number','string'].includes(typeof v)||!String(v).trim()||!Number.isFinite(Number(v))||Math.abs(Number(v))>999999999999||(!signed&&Number(v)<0))return 'Invalid '+k;}
+  if(col==='payroll'&&(!/^\d{4}-(0[1-9]|1[0-2])$/.test(r.month||'')||!String(r.emp||'').trim()||r.basic==null||r.basic===''))return 'Payroll month, employee and basic salary are required';
+  if(col==='payroll'&&Number(r.advr||0)>Number(r.ded||0))return 'Advance recovery exceeds deductions';
+  if(col==='bankstatements'&&Number(r.debit||0)>0&&Number(r.credit||0)>0)return 'Bank row cannot contain both debit and credit';
+ }
+ if(!Object.hasOwn(primary,col))return '';
+ const blank=v=>v==null||(typeof v==='string'&&!v.trim());
+ const dateOK=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&v.slice(0,4)!=='0000'&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
+ const numberOK=v=>(typeof v==='number'||(typeof v==='string'&&/^\d+(?:\.\d+)?$/.test(v.trim())))&&Number.isFinite(Number(v))&&Number(v)>=0&&Number(v)<=999999999999;
+ if(!dateOK(r.date))return 'A valid transaction date (YYYY-MM-DD) is required';
+ for(const k of ['due','sdate','pd','bdate','valid'])if(!blank(r[k])&&!dateOK(r[k]))return 'Invalid '+k+' date';
+ const main=primary[col];if(blank(r[main])||!numberOK(r[main]))return 'Invalid or missing '+main+' (maximum 999,999,999,999)';
+ if(['receipts','payments','journal','notes'].includes(col)&&Number(r[main])===0)return 'Amount must be greater than zero';
+ for(const k of ['amt','cost','gross','absd','absrate','absamt','vat','tot','taxable'])if(!blank(r[k])&&!numberOK(r[k]))return 'Invalid '+k;
+ if(col==='invoices'&&(typeof r.no!=='string'||!r.no.trim()))return 'Invoice number is required';
+ if(col==='journal'){
+  if(typeof r.dr!=='string'||typeof r.cr!=='string'||!r.dr.trim()||!r.cr.trim())return 'Debit and credit accounts are required';
+  if(r.dr.trim().toLowerCase()===r.cr.trim().toLowerCase())return 'Debit and credit accounts must differ';
+ }
+ return '';
+}
+
+// Cross-record controls, evaluated before any database mutation.
+function validateWorkflow(col,kind,data,D){
+ const norm=v=>String(v??'').trim().toLowerCase();
+ const date=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
+ const next=(c)=>{if(c!==col)return D[c]||[];if(kind==='replace')return data;const ids=new Set(data.map(r=>String(kind==='del'?r:r._id)));return (D[c]||[]).filter(r=>!ids.has(String(r._id))).concat(kind==='del'?[]:data)};
+ if(col==='payroll'&&kind!=='del'){
+  const seen=new Set();for(const r of next(col)){const k=norm(r.emp)+'|'+r.month;if(seen.has(k))return 'Duplicate employee payroll month';seen.add(k)}
+  for(const r of data){const days=Number(D.settings.div)||new Date(Number(r.month.slice(0,4)),Number(r.month.slice(5,7)),0).getDate();const worked=r.days==null||r.days===''?days:Number(r.days);if(worked>days)return 'Days worked exceed payroll divisor';if(Number(r.ded||0)>Number(r.basic)*worked/days+Number(r.allow||0)+Number(r.ot||0)+0.000001)return 'Deductions exceed gross salary';}
+ }
+ if(col==='bankstatements'&&kind!=='del')for(const r of data){if(!date(r.date)||!norm(r.account))return 'Valid bank date and account required';if(!(Number(r.debit||0)>0||Number(r.credit||0)>0))return 'Bank movement must be nonzero';}
+ if(['stockmoves','inventory'].includes(col)){
+  const dg=(D.godowns||[]).find(g=>String(g.name||'').trim())?.name||'Main store';
+  const balances=(items,moves)=>{const m=new Map();const add=(r,q,b)=>{const k=JSON.stringify([norm(r.item),r.godown||dg,b]);m.set(k,(m.get(k)||0)+Number(q||0))};for(const r of items)if(r.kind!=='Service')add(r,r.qty,'');for(const r of moves)add(r,r.qty,String(r.batch||''));return m};
+  const items=next('inventory'),moves=next('stockmoves');
+  if(col==='stockmoves'&&kind!=='del')for(const r of data){if(!date(r.date)||!norm(r.item)||!Number(r.qty))return 'Stock movement requires item, valid date and nonzero quantity';if(!items.some(i=>norm(i.item)===norm(r.item)&&i.kind!=='Service'))return 'Unknown stock item';}
+  const before=balances(D.inventory||[],D.stockmoves||[]),after=balances(items,moves);for(const [k,v] of after)if(v< -0.000001&&v<(before.get(k)||0)-0.000001)return 'Insufficient stock for '+k;
+ }
+ return '';
+}
+
+const COLS=['employees','payroll','invoices','maintenance','expenses','clients','jobs','attendance','inventory','documents','quality','cheques','notes','suppliers','receipts','payments','journal','ledgers','stockgroups','units','godowns','pricelists','stockmoves','purchaseorders','salesorders','receiptnotes','deliverynotes','stockjournals','physicalstock','rejectionsin','rejectionsout','stockcategories','materialin','materialout','quotations','recurring','budgets','costcentres','bankstatements','rst_tables','rst_resv','rst_menu','rst_orders','rst_posts','fac_boms','fac_orders','fac_logs','fac_machines','fac_qc','fac_waste','tl_orders','tl_meas','sl_appts','sl_pkgs','gr_jobs','ln_orders','cl_visits','rn_units','rn_leases','ct_projects','ct_bills','sc_students','sc_fees','ph_meds','rst_shifts'];
 const ADMC=['payroll','cheques','receipts','payments','journal','ledgers'];
 const hash=(p,s)=>crypto.scryptSync(p,s,32).toString('hex');   // legacy hash (still accepted so nobody is locked out; upgraded at next sign-in)
 const SCP={N:32768,r:8,p:1,maxmem:96*1024*1024};
@@ -323,6 +370,23 @@ const handler=async(q,s)=>{
   if(!COLS.includes(col)||(ADMC.includes(col)&&!adm)||!Array.isArray(data))return send(s,403,{err:'Not allowed'});
   if(kind!='del'&&!data.every(r=>r&&typeof r=='object'&&!Array.isArray(r)&&(r._id==null||(typeof r._id=='string'&&r._id.length<=100)||Number.isFinite(r._id))))return send(s,400,{err:'Bad request'});
   if(kind=='del'&&!data.every(x=>typeof x=='string'||Number.isFinite(x)))return send(s,400,{err:'Bad request'});
+  // Validate complete batches before changing any records or audit history.
+  if(!['put','replace','del'].includes(kind)||(kind==='replace'&&!adm))return send(s,403,{err:'Not allowed'});
+  if(kind!=='del'){
+   const ids=new Set(), documents=new Map();
+   const key=r=>String(r.no??'').trim().toLowerCase();
+   const docKey=r=>col==='invoices'?(String(r.type).startsWith('Sales')?'S|':'B|'+String(r.party??'').trim().toLowerCase()+'|')+key(r):key(r);
+   const numbered=['invoices','notes'].includes(col);
+   const incoming=new Set(data.filter(r=>r._id!=null).map(r=>String(r._id)));
+   if(numbered&&kind==='put')for(const r of D[col])if(!incoming.has(String(r._id))&&key(r))documents.set(docKey(r),true);
+   for(let i=0;i<data.length;i++){
+    const r=data[i], fail=msg=>send(s,400,{err:col+' row '+(i+1)+': '+msg});
+    if(r._id!=null){const id=String(r._id);if(!id.trim()||ids.has(id))return fail('Blank or duplicate record ID');ids.add(id)}
+    const error=validateAccountingRow(col,r);if(error)return fail(error);
+    if(numbered&&key(r)){const k=docKey(r);if(documents.has(k))return send(s,409,{err:'Duplicate document number: '+r.no});documents.set(k,true)}
+   }
+  }
+  const workflowError=validateWorkflow(col,kind,data,D);if(workflowError)return send(s,400,{err:workflowError});
   const ch=[];
   const BC=String(D.settings.booksClosed||'');   // books closed up to this date (financial year closing): records on or before it cannot be added, changed or deleted
   if(BC&&LC.includes(col)){const dk=r=>String(r&&(r.date||r.sdate)||'').slice(0,10),chg=(r,o)=>!o||[...new Set([...Object.keys(r),...Object.keys(o)])].some(k=>k!='_id'&&!(FREE[col]||[]).includes(k)&&String(r[k]??'')!==String(o[k]??''));
@@ -330,13 +394,9 @@ const handler=async(q,s)=>{
    if(hit){AL(u.u,'BLOCKED (books closed)',kind+' '+col);return send(s,423,{err:'The books are closed up to '+BC.split('-').reverse().join('-')+'. An admin must reopen them first (Financial year menu in the header).'})}}
   if(LC.includes(col)&&(D.settings.vatLocks||[]).length){const bad=kind=='put'?data.some(r=>lockHit(col,r,D[col].find(x=>x._id==r._id))):kind=='del'?D[col].some(x=>data.includes(x._id)&&inLock(x,col)):true;
    if(bad){AL(u.u,'BLOCKED (finalised VAT period)',kind+' '+col);return send(s,423,{err:'This record is in a finalised VAT period. An admin must reopen the period on the VAT return screen first.'})}}
-  // one number, one document: a sales invoice (or credit/debit note) number can never be used twice; a supplier bill number only once per supplier
-  if(kind=='put'&&(col=='invoices'||col=='notes')){const nk=r=>{const n=String(r.no||'').trim().toLowerCase();if(!n)return '';if(col=='notes')return 'N|'+n;return String(r.type||'').startsWith('Sales')?'S|'+n:'B|'+String(r.party||'').trim().toLowerCase()+'|'+n},seen=new Map();
-   for(const r of data){const k=nk(r);if(!k)continue;const ex=D[col].find(z=>z._id==r._id);if(ex&&nk(ex)==k)continue;   /* number unchanged (an older record that already shares its number): saving a status or payment change must never be refused, or the page keeps retrying */
-    const o=D[col].find(z=>z._id!=r._id&&nk(z)==k);if(o||(seen.has(k)&&seen.get(k)!=r._id)){AL(u.u,'BLOCKED (duplicate number)',col+' '+r.no);return send(s,409,{err:'The number '+r.no+' is already used. Every invoice or note needs its own number.'})}seen.set(k,r._id)}}
-  if(kind=='put'){const big=data.length>30;let na=0,ne=0;data.forEach(r=>{if(r._id==null)r._id=crypto.randomBytes(8).toString('hex');ch.push(r);const i=D[col].findIndex(x=>x._id==r._id),o=D[col][i];if(!adm&&col=='employees'){const oo=o||{};r.basic=oo.basic||'';r.allow=oo.allow||'';r.wfix=oo.wfix||'';r.wacct=oo.wacct||''}
+  if(kind=='put'){const big=data.length>30;const index=new Map(D[col].map((x,i)=>[String(x._id),i]));let na=0,ne=0;data.forEach(r=>{if(r._id==null)r._id=crypto.randomBytes(8).toString('hex');ch.push(r);const i=index.get(String(r._id))??-1,o=D[col][i];if(!adm&&col=='employees'){const oo=o||{};r.basic=oo.basic||'';r.allow=oo.allow||'';r.wfix=oo.wfix||'';r.wacct=oo.wacct||''}
    if(i<0){na++;AUX=[col,r._id,null,r];if(!big)AL(u.u,'added '+col,desc(r));else AUD(u.u,'added '+col,desc(r))}else{const df=diff(o,r);if(df){ne++;AUX=[col,r._id,o,r];if(!big)AL(u.u,'edited '+col,desc(r)+' | '+df);else AUD(u.u,'edited '+col,desc(r)+' | '+df)}}
-   i<0?D[col].push(r):D[col][i]=r});if(big&&(na||ne))AL(u.u,'bulk save '+col,na+' added, '+ne+' changed')}
+   i<0?(index.set(String(r._id),D[col].length),D[col].push(r)):D[col][i]=r});if(big&&(na||ne))AL(u.u,'bulk save '+col,na+' added, '+ne+' changed')}
   else if(kind=='del'){const gone=D[col].filter(x=>data.includes(x._id));if(gone.length<=30)gone.forEach(x=>{AUX=[col,x._id,x,null];AL(u.u,'DELETED '+col,desc(x)+' | '+snap(x))});else{AL(u.u,'DELETED '+col,gone.length+' rows');gone.forEach(x=>AUD(u.u,'DELETED '+col,desc(x),col,x._id,x,null))}D[col]=D[col].filter(x=>!data.includes(x._id))}
   else if(kind=='replace'&&adm){AL(u.u,'REPLACED '+col,'all rows replaced ('+data.length+' rows, was '+D[col].length+')');D[col]=data}
   else return send(s,403,{err:'Not allowed'});
@@ -492,5 +552,5 @@ if(TLS){
  const rd=http.createServer({maxHeaderSize:16384},(q,s)=>{let h=String(q.headers.host||'').replace(/:\d+$/,'');if(!/^[A-Za-z0-9.-]+$/.test(h))h='localhost';s.writeHead(308,{location:'https://'+h+':'+PORT+q.url});s.end()});
  // one port for both: a browser that asks for http:// is sent to https:// automatically
  const NS=net.createServer(sock=>{sock.setTimeout(30000,()=>sock.destroy());sock.on('error',()=>{});
-  sock.once('data',b=>{sock.setTimeout(0);sock.pause();sock.unshift(b);(b[0]==0x16?hs:rd).emit('connection',sock);process.nextTick(()=>sock.resume())})});NS.maxConnections=800;NS.on('error',onErr).listen(PORT,'0.0.0.0',onUp)
-}else http.createServer({maxHeaderSize:16384},handler).on('error',onErr).listen(PORT,'0.0.0.0',onUp);
+  sock.once('data',b=>{sock.setTimeout(0);sock.pause();sock.unshift(b);(b[0]==0x16?hs:rd).emit('connection',sock);process.nextTick(()=>sock.resume())})});NS.maxConnections=800;NS.on('error',onErr).listen(PORT,process.env.MEHRA_QA_LOOPBACK==='1'?'127.0.0.1':'0.0.0.0',onUp)
+}else http.createServer({maxHeaderSize:16384},handler).on('error',onErr).listen(PORT,process.env.MEHRA_QA_LOOPBACK==='1'?'127.0.0.1':'0.0.0.0',onUp);
