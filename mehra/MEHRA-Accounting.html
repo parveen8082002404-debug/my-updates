@@ -7393,4 +7393,211 @@ window.addEventListener('keydown',e=>{
  if(!e.repeat)k=='k'?ekSearch():ekModeSwitch();
 },true);
 </script>
+<script id="mehra-purchase-entry">
+(function(){
+if(!window.MBP||!MBP.screens)return;
+const E=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])),N2=x=>Math.round(x*100)/100,num=x=>+x||0,low=s=>String(s||'').trim().toLowerCase();
+const day=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+const blank=()=>({pno:'',sup:'',date:day(),inv:'',vat:num(DB.settings.vat),rows:[]});
+let P=null,sel=-1,busy=false;
+const $q=id=>document.getElementById('qp_'+id),val=id=>$q(id).value.trim();
+const find=c=>(window.EK&&EK.byBarcode&&EK.byBarcode(c))||(DB.inventory||[]).find(x=>low(x.item)==low(c));
+const nextP=()=>'PUR-'+String((DB.invoices||[]).reduce((m,r)=>Math.max(m,+String(r.pno||'').slice(4)||0),0)+1).padStart(4,'0');
+const inp=(id,l,t,x)=>`<label style="display:block">${l}<input id="qp_${id}" type="${t||'text'}" ${t=='number'?'step="any" min="0"':''} ${x||''} style="width:100%"></label>`;
+function html(){if(!P)P=blank();if(!P.pno)P.pno=nextP();
+return `<div class="bar"><h2>Purchase voucher</h2><button id="qp_list">Purchase bills list</button><button id="qp_acc">Accounting-wise bill</button></div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px 24px">
+<div>${inp('bc','Barcode')}${inp('item','Item name','text','list="qp_items"')}${inp('qty','Qty','number')}${inp('pd','Purchase date','date',`value="${P.date}"`)}</div>
+<div>${inp('sale','Sales price','number')}${inp('cost','Ex price (purchase rate, excl. VAT)','number')}${inp('bt','Batch no.')}${inp('ex','Expiry date','date')}</div></div>
+<div class="bar" style="justify-content:flex-end"><button id="qp_save">Save item</button><button id="qp_add" class="p" style="width:auto;margin:0">Add item</button><button id="qp_edit">Edit</button></div><hr>
+<div style="max-width:420px"><label style="display:block">Purchase number<input id="qp_pno" readonly value="${E(P.pno)}" style="width:100%"></label>${inp('sup','Sundry creditor (supplier)','text',`list="qp_sups" value="${E(P.sup)}"`)}${inp('date','Date','date',`value="${P.date}"`)}${inp('inv','Invoice no.','text',`value="${E(P.inv)}"`)}${inp('vat','VAT / tax %','number',`value="${P.vat}"`)}</div>
+<datalist id="qp_items">${(DB.inventory||[]).map(x=>`<option value="${E(x.item)}">`).join('')}</datalist><datalist id="qp_sups">${(DB.suppliers||[]).map(x=>`<option value="${E(x.name)}">`).join('')}</datalist>
+<div class="w"><table><thead><tr><th>Particulars</th><th class="a">Qty</th><th class="a">Rate</th><th class="a">Amount</th><th></th></tr></thead><tbody id="qp_body"></tbody></table></div>
+<p id="qp_tot" style="text-align:right;font-weight:700"></p><div class="bar" style="justify-content:flex-end"><button id="qp_post" class="p" style="width:auto;margin:0">Save purchase</button></div>`}
+const totals=()=>{const a=N2(P.rows.reduce((s,r)=>s+N2(r.qty*r.unit),0)),v=N2(a*P.vat/100);return{a,v,t:N2(a+v)}};
+function draw(){$q('body').innerHTML=P.rows.map((r,i)=>`<tr data-i="${i}" style="cursor:pointer;${i==sel?'outline:2px solid #2563eb':''}"><td>${E(r.desc)}${r.bt?' <small class="m">batch '+E(r.bt)+'</small>':''}</td><td class="a">${r.qty}</td><td class="a">${r.unit.toFixed(2)}</td><td class="a">${N2(r.qty*r.unit).toFixed(2)}</td><td><button data-del="${i}">×</button></td></tr>`).join('')||'<tr><td colspan="5" class="m">No items yet.</td></tr>';
+const t=totals();$q('tot').textContent=`Amount ${t.a.toFixed(2)}  |  VAT ${t.v.toFixed(2)}  |  Total ${t.t.toFixed(2)} ${DB.settings.cur||'AED'}`}
+function fill(it){if(!it)return;$q('item').value=it.item;$q('bc').value=it.barcode||$q('bc').value;$q('sale').value=it.price||'';$q('cost').value=it.cost||''}
+async function saveItem(){const name=val('item');if(!name){await say('Enter the item name.');return}
+ const old=find(name)||(val('bc')&&find(val('bc'))),r=old?{...old}:{item:name,kind:'Supplies',qty:0,min:0};
+ if(val('bc'))r.barcode=val('bc');if(val('sale'))r.price=num(val('sale'));if(val('cost'))r.cost=num(val('cost'));if(val('sup'))r.sup=val('sup');
+ if(await op('inventory','put',[r])===false)return;return r}
+const clear=()=>{['bc','item','qty','sale','cost','bt','ex'].forEach(k=>$q(k).value='');sel=-1;$q('bc').focus()};
+async function add(){const q=num(val('qty'));if(!val('item')||q<=0||val('cost')===''){await say('Enter item name, qty and Ex price.');return}
+ const old=find(val('item'));if(old&&old.batch=='Yes'&&!val('bt')){await say('Enter the batch number for this item.');return}
+ const unit=num(val('cost')),bt=val('bt'),ex=val('ex'),it=await saveItem();if(!it)return;
+ const row={desc:it.item,qty:q,unit,abs:0,tot:N2(q*unit),bt,ex};if(sel>=0)P.rows[sel]=row;else P.rows.push(row);clear();draw()}
+async function edit_(){const r=P.rows[sel];if(!r){await say('Click a line in the table first, then press Edit.');return}
+ fill(find(r.desc));$q('item').value=r.desc;$q('qty').value=r.qty;$q('cost').value=r.unit;$q('bt').value=r.bt;$q('ex').value=r.ex}
+async function post(){if(busy)return;if(!P.sup||!P.inv||!P.rows.length){await say('Enter the supplier, invoice no. and at least one item.');return}
+ if((DB.invoices||[]).some(r=>String(r.type).startsWith('Bill')&&low(r.no)==low(P.inv)&&low(r.party)==low(P.sup))){await say('This supplier invoice number is already saved.');return}
+ busy=true;try{const t=totals();
+ if(await op('invoices','put',[{no:P.inv,pno:P.pno,type:'Bill (from service provider)',mode:'Item-wise',party:P.sup,date:P.date,desc:'Purchase '+P.pno,amt:t.a,vatx:P.vat>0?'Yes':'No',vat:t.v,tot:t.t,status:'Unpaid',lines:JSON.stringify({d:30,rows:P.rows})}])===false)return;
+ await say('Purchase '+P.pno+' saved. Stock is updated.');P=blank();sel=-1;render()}finally{busy=false}}
+function init(){draw();const v=document.getElementById('v');
+ ['sup','inv','date','vat'].forEach(k=>$q(k).oninput=()=>{P[k]=k=='vat'?num(val(k)):val(k);if(k=='date')$q('pd').value=P.date;draw()});
+ $q('pd').oninput=()=>{P.date=$q('date').value=$q('pd').value};
+ $q('bc').onchange=()=>fill(find(val('bc')));$q('item').onchange=()=>fill(find(val('item')));
+ $q('bc').onkeydown=e=>{if(e.key=='Enter'){e.preventDefault();fill(find(val('bc')));$q(val('item')?'qty':'item').focus()}};
+ $q('save').onclick=async()=>{if(await saveItem())await say('Item saved.')};$q('add').onclick=add;$q('edit').onclick=edit_;$q('post').onclick=post;
+ $q('body').onclick=e=>{const d=e.target.dataset.del;if(d!==undefined){P.rows.splice(+d,1);sel=-1}else{const tr=e.target.closest('tr[data-i]');if(!tr)return;sel=+tr.dataset.i}draw()}}
+const orig=MBP.screens.v_purch,origVch=MBP.vch;
+const mine=()=>/^(supermarket|trading|wholesale|clinic|pharma)/i.test(String((DB.settings||{}).biz||'').trim());
+MBP.screens.v_purch={html:()=>mine()?html():orig.html(),init:()=>{if(!mine())return orig.init();init();
+ $q('list').onclick=()=>orig.init();$q('acc').onclick=()=>{orig.init();setTimeout(()=>edit(-1,{type:'Bill (from service provider)',mode:'Accounting-wise'}),80)}}};
+MBP.vch=function(sale){if(!sale&&mine())return show('v_purch');return origVch.apply(this,arguments)};
+})();
+</script>
+<script id="mehra-acc-bill-layout">
+(function(){
+const st=document.createElement('style');st.textContent=`#dlg .acw-hide{display:none!important}
+#dlg.acw form>label,#dlg.acw form>div>label{align-self:end}
+#dlg.acw #mbpModeHint{display:none}
+#dlg.acw .acw-led{position:absolute;right:0;bottom:40px;margin:0;padding:1px 8px;font-size:11px;width:auto}
+#dlg.acw label>input,#dlg.acw label>select{height:36px;box-sizing:border-box}
+#dlg.acw .acw-lines,#dlg.acw .acw-lines table{width:100%!important;max-width:none!important;grid-column:1/-1}
+#dlg.acw .acw-lines td:first-child{width:65%}#dlg.acw .acw-lines td:first-child input{width:100%}`;document.head.appendChild(st);
+function fix(){const d=document.getElementById('dlg');if(!d)return;const m=d.querySelector('select[name="mode"]'),ac=!!(d.open&&m&&m.value=='Accounting-wise');
+ d.classList.toggle('acw',ac);
+ d.querySelectorAll('input[placeholder="Click here, then scan the item"]').forEach(i=>i.parentElement.classList.toggle('acw-hide',ac));
+ const c=d.querySelector('[data-k="desc"]'),t=c&&c.closest('table');d.querySelectorAll('button').forEach(b=>{if(ac&&b.textContent.trim()=='+ Create ledger'){b.parentElement.style.position='relative';b.classList.add('acw-led')}});
+ if(t){t.parentElement.classList.add('acw-lines');[...t.rows].forEach(r=>{if(r.textContent.trim().startsWith('Taxable amount'))r.classList.toggle('acw-hide',ac)})}}
+new MutationObserver(fix).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['open']});
+document.addEventListener('change',()=>setTimeout(fix,60),true);
+})();
+</script>
+<script id="mehra-acc-bill-pro">
+(function(){
+const st=document.createElement('style');st.textContent=`#dlg:not(.acw) .acw-sec{display:none}
+#dlg.acw{width:min(1040px,96vw)!important;max-width:96vw!important}
+#dlg.acw form{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 14px}
+@media(max-width:700px){#dlg.acw form{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#dlg.acw .acw-sec{grid-column:1/-1;margin-top:8px;padding:6px 10px;border-left:4px solid #b8902f;background:rgba(184,144,47,.12);font-weight:700;font-size:13px;letter-spacing:.06em;text-transform:uppercase}
+#dlg.acw [name="tot"]{font-weight:700;font-size:16px;border:2px solid #b8902f}
+#dlg.acw [name="amt"],#dlg.acw [name="vat"],#dlg.acw [name="tot"]{text-align:right}`;document.head.appendChild(st);
+const SEC=[['Bill details',['no','date','sdate','due','type','mode','terms','dnref']],['Supplier',['party','trn','addr','cem','rep','mob','email']],['Account entry',['lines','desc','ct']],['Tax and total',['vatx','ptr','rec','amt','vat','tot','status','pd']]];
+function pro(){const d=document.getElementById('dlg'),f=d&&d.querySelector('form');if(!f||!d.classList.contains('acw')||f.dataset.pro)return;f.dataset.pro=1;
+ const cell=n=>[...f.children].find(c=>c.querySelector('[name="'+n+'"]'));
+ let o=1;const head=f.querySelector(':scope>h3');if(head)head.style.order=0;
+ SEC.forEach(([t,names])=>{const h=document.createElement('div');h.className='acw-sec';h.textContent=t;h.style.order=o++;f.appendChild(h);
+  names.forEach(n=>{const c=cell(n);if(!c)return;c.style.order=o++;if(n=='desc'){c.style.gridColumn='span 3'}
+   if(n=='dnref'){const x=[...c.childNodes].find(k=>k.nodeType==3&&k.textContent.trim());if(x){c.title=x.textContent.trim();x.textContent='Delivery / receipt note no.'}}})});
+ [...f.children].forEach(c=>{if(!c.style.order&&c.tagName!='H3')c.style.order=c.classList.contains('a')?200:100});
+ const a=f.querySelector('[name="cem"]'),b=f.querySelector('[name="emirate"]');
+ if(a&&b){cell('emirate').classList.add('acw-hide');if(!a.value)a.value=b.value;const copy=()=>{b.value=a.value;b.dispatchEvent(new Event('change',{bubbles:true}))};a.addEventListener('change',copy);f.addEventListener('submit',()=>{b.value=a.value},true)}}
+new MutationObserver(pro).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['class','open']});
+})();
+</script>
+<style id="mehra-pro-forms">
+@media screen{
+#dlg form{row-gap:12px;column-gap:14px}
+#dlg label,#v label:not(.login label){font-size:12px;font-weight:600;letter-spacing:.02em}
+#dlg input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=color]):not([type=range]),#dlg select,
+#v input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=color]):not([type=range]):not(.login input):not(.pos input),#v select:not(.pos select){min-height:36px;box-sizing:border-box;border-radius:6px;border:1px solid #cfc6b0;font-weight:400}
+#dlg textarea,#v textarea{border-radius:6px;border:1px solid #cfc6b0}
+#dlg input:focus,#dlg select:focus,#dlg textarea:focus,#v input:focus,#v select:focus,#v textarea:focus{outline:0;border-color:#b8902f;box-shadow:0 0 0 3px rgba(184,144,47,.22)}
+#dlg input[type=number],#dlg td input[type=number]{text-align:right}
+#dlg form>label{align-self:end}
+#dlg form>h4,#v .card>h3,#v form h3{border-left:4px solid #b8902f;padding:5px 10px;background:rgba(184,144,47,.12);border-radius:0 6px 6px 0}
+#dlg form>.a{position:sticky;bottom:0;z-index:3;background:inherit;background-color:Canvas;border-top:1px solid #d9d0bb;padding:10px 0;justify-content:flex-end}
+#dlg .a button,#v .bar button{min-height:36px;border-radius:6px;font-weight:600}
+}
+</style>
+<style id="mehra-adv-css">#dlg.adv-full{width:98vw!important;max-width:98vw!important;height:96vh;max-height:96vh}
+.adv-bar{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;opacity:.85;order:0}
+.adv-bar button{padding:3px 10px;font-size:12px;width:auto;margin:0}</style>
+<script id="mehra-adv-forms">
+(function(){
+const d=()=>document.getElementById('dlg');
+const main=f=>[...f.querySelectorAll('.a button.p')].pop();
+function bar(){const g=d(),f=g&&g.open&&g.querySelector('form');if(!f||f.querySelector('.adv-bar')||!main(f))return;
+ const b=document.createElement('div');b.className='adv-bar';b.innerHTML='<span><b>Enter</b> next field &nbsp; <b>Ctrl+S</b> save &nbsp; <b>Esc</b> close</span><button type="button">⛶ Full screen</button>';
+ b.querySelector('button').onclick=()=>g.classList.toggle('adv-full');
+ const h=f.querySelector(':scope>h3');h?h.after(b):f.prepend(b)}
+new MutationObserver(bar).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['open']});
+document.addEventListener('close',e=>{if(e.target.id=='dlg')e.target.classList.remove('adv-full')},true);
+window.addEventListener('keydown',e=>{const g=d();if(!g||!g.open||!g.contains(e.target))return;const f=e.target.closest('form');if(!f)return;
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()=='s'){e.preventDefault();e.stopPropagation();const m=main(f);if(m&&!e.repeat)m.click();return}},true);
+document.addEventListener('keydown',e=>{const g=d(),t=e.target;if(e.defaultPrevented||e.key!='Enter'||e.ctrlKey||e.altKey||!g||!g.open||!g.contains(t)||!t.matches('input,select'))return;
+ const f=t.closest('form');if(!f)return;e.preventDefault();
+ const L=[...f.querySelectorAll('input,select,textarea,.a button.p')].filter(x=>!x.disabled&&!x.readOnly&&x.type!='hidden'&&x.offsetParent);
+ const n=L[L.indexOf(t)+(e.shiftKey?-1:1)];if(n){n.focus();if(n.select&&n.tagName=='INPUT')n.select()}});
+})();
+</script>
+<style id="mehra-extra-css">.xi{grid-column:1/-1;font-size:12px;padding:5px 10px;border-radius:6px;background:rgba(184,144,47,.14)}
+.xk{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin:14px 0}
+.xk>div,.xp{background:Canvas;border:1px solid #e3dcc9;border-radius:10px;padding:14px;box-shadow:0 2px 8px rgba(0,0,0,.06)}
+.xk>div{border-left:5px solid}.xk small{display:block;text-transform:uppercase;font-size:11px;letter-spacing:.06em;opacity:.7}.xk b{font-size:22px}
+.xc{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px;margin:12px 0}
+.xg{display:flex;align-items:flex-end;gap:8px;height:160px;margin-top:8px}.xg>div{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px}.xg i{display:block;width:70%;border-radius:4px 4px 0 0}
+.xl{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid #eee3c8;font-size:13px}.xl em{color:#c0392b;font-style:normal;font-weight:700}</style>
+<script id="mehra-extra">
+(function(){
+const H=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])),lo=s=>String(s||'').trim().toLowerCase(),nm=x=>+x||0,cur=()=>DB.settings.cur||'AED';
+const rowsOf=r=>{try{return JSON.parse(r.lines||'{}').rows||[]}catch(e){return[]}};
+const stock=()=>{const m={};(window.EK&&EK.balances?EK.balances():[]).forEach(r=>m[lo(r.item)]=(m[lo(r.item)]||0)+r.qty);return m};
+const lastRate=n=>{const b=(DB.invoices||[]).filter(r=>String(r.type).startsWith('Bill')&&r.status!='Cancelled').sort((a,c)=>String(c.date).localeCompare(String(a.date)));for(const r of b){const l=rowsOf(r).find(x=>lo(x.desc)==lo(n));if(l)return l.unit+' ('+(r.party||'')+', '+r.date+')'}return 'none'};
+function info(inp,host){const it=(DB.inventory||[]).find(x=>lo(x.item)==lo(inp.value));let box=host.querySelector(':scope>.xi');
+ if(!it){if(box)box.remove();return}if(!box){box=document.createElement('div');box.className='xi';host.appendChild(box)}
+ box.textContent=it.item+': in stock '+Math.round((stock()[lo(it.item)]||0)*100)/100+' | last purchase rate '+lastRate(it.item)}
+['input','change','focusin'].forEach(ev=>document.addEventListener(ev,e=>{const t=e.target;if(t.id=='qp_item')info(t,t.closest('div'));else if(t.id=='qp_bc')setTimeout(()=>{const i=document.getElementById('qp_item');if(i)info(i,i.closest('div'))},50);
+ else if(t.matches&&t.matches('#dlg [data-k="desc"]')){const w=t.closest('.acw-lines,table');if(w)info(t,w.parentElement)}},true));
+const W=n=>{const a=['','One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten','Eleven','Twelve','Thirteen','Fourteen','Fifteen','Sixteen','Seventeen','Eighteen','Nineteen'],t=['','','Twenty','Thirty','Forty','Fifty','Sixty','Seventy','Eighty','Ninety'];
+ if(n<20)return a[n];if(n<100)return t[Math.floor(n/10)]+(n%10?' '+a[n%10]:'');if(n<1000)return a[Math.floor(n/100)]+' Hundred'+(n%100?' '+W(n%100):'');
+ for(const[v,l]of[[1e9,'Billion'],[1e6,'Million'],[1e3,'Thousand']])if(n>=v)return W(Math.floor(n/v))+' '+l+(n%v?' '+W(n%v):'')};
+const words=x=>{const c=Math.round(Math.abs(x)*100),m=Math.floor(c/100),f=c%100;return cur()+' '+(W(m)||'Zero')+(f?' and '+f+'/100':'')+' Only'};
+const total=f=>f.querySelector('[name="tot"]')||f.querySelector('[name="amt"]');
+function printForm(f){const h=(f.querySelector('h3')||{}).textContent||'Voucher';
+ const fields=[...f.querySelectorAll('label')].filter(l=>l.offsetParent).map(l=>{const i=l.querySelector('input,select,textarea'),t=[...l.childNodes].find(n=>n.nodeType==3&&n.textContent.trim());return i&&t&&i.value?`<tr><th>${H(t.textContent)}</th><td>${H(i.value)}</td></tr>`:''}).join('');
+ const lines=[...f.querySelectorAll('[data-k="desc"]')].filter(i=>i.value).map(i=>'<tr>'+[...i.closest('tr').querySelectorAll('input,select')].filter(x=>x.offsetParent).map(x=>'<td>'+H(x.value)+'</td>').join('')+'</tr>').join('');
+ const w=window.open('','_blank');if(!w){say('Allow pop-ups to print.');return}
+ w.document.write(`<title>${H(h)}</title><style>body{font:13px Arial;margin:24px}table{width:100%;border-collapse:collapse;margin:10px 0}th,td{border:1px solid #999;padding:5px;text-align:left}</style><h2>${H(DB.settings.coName||DB.settings.name||'')}</h2><h3>${H(h.replace(/^(Add|Edit) /,''))}</h3><table>${fields}</table>${lines?'<table>'+lines+'</table>':''}<p><b>${H(words(nm(total(f).value)))}</b></p>`);w.document.close();w.focus();w.print()}
+function voucher(){const d=document.getElementById('dlg'),f=d&&d.open&&d.querySelector('form'),t=f&&total(f),bar=f&&f.querySelector(':scope>.a');if(!t||!bar)return;
+ let o=f.querySelector(':scope>.xw');if(!o){o=document.createElement('div');o.className='xi xw';o.style.order=150;f.insertBefore(o,bar);
+  const b=document.createElement('button');b.type='button';b.textContent='🖨 Print';b.onclick=()=>printForm(f);bar.prepend(b)}
+ const s='Amount in words: '+words(nm(t.value));if(o.textContent!==s)o.textContent=s}
+new MutationObserver(voucher).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['open']});
+setInterval(voucher,600);
+const fmt=v=>cur()+' '+v.toLocaleString('en',{minimumFractionDigits:2,maximumFractionDigits:2});
+const cols=(title,list,color)=>{const mx=Math.max(1,...list.map(x=>x[1]));return `<div class="xp"><b>${title}</b><div class="xg">${list.map(([l,v])=>`<div title="${H(l+': '+fmt(v))}"><small>${v?Math.round(v).toLocaleString('en'):''}</small><i style="height:${Math.max(2,Math.round(v/mx*110))}px;background:${color}"></i><small>${H(l)}</small></div>`).join('')}</div></div>`};
+const months=sale=>[5,4,3,2,1,0].map(k=>{const d=new Date();d.setDate(1);d.setMonth(d.getMonth()-k);const key=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
+ return[d.toLocaleString('en',{month:'short'}),(DB.invoices||[]).filter(r=>r.status!='Cancelled'&&String(r.date).startsWith(key)&&String(r.type).startsWith(sale?'Sales':'Bill')).reduce((a,r)=>a+nm(r.amt),0)]});
+const _dash=dash;dash=function(){const base=_dash.apply(this,arguments);try{const t=document.createElement('template');t.innerHTML=base;const w=t.content.querySelector('.dwrap');if(!w)return base;
+ const st=stock(),low=(DB.inventory||[]).filter(x=>x.kind!='Service'&&(st[lo(x.item)]||0)<=nm(x.min)),S_=months(true),P_=months(false),s=S_[5][1],p=P_[5][1];
+ const box=document.createElement('div');box.innerHTML=`<div class="xk">${[['Sales this month',fmt(s),'#b8902f'],['Purchases this month',fmt(p),'#4b5563'],['Sales less purchases',fmt(s-p),s>=p?'#2e9e6b':'#c0392b'],['Low-stock items',low.length,'#c0392b']].map(([a,v,c])=>`<div style="border-left-color:${c}"><small>${a}</small><b>${v}</b></div>`).join('')}</div>
+ <div class="xc">${cols('Sales, last 6 months',S_,'#b8902f')}${cols('Purchases, last 6 months',P_,'#4b5563')}<div class="xp"><b>Low stock</b>${low.slice(0,7).map(x=>`<div class="xl"><span>${H(x.item)}</span><em>${Math.round((st[lo(x.item)]||0)*100)/100} left</em></div>`).join('')||'<p class="m">All items are above reorder level.</p>'}</div></div>`;
+ const first=w.firstElementChild;first?first.after(box):w.prepend(box);t.content.querySelectorAll('.dfoot').forEach(x=>x.remove());return t.innerHTML}catch(e){console.error(e);return base}};
+})();
+</script>
+<style id="mehra-pro-menu">@media screen{
+#nav button.ng{display:flex;align-items:center;gap:10px;margin:3px 0;padding:8px 10px;border-radius:10px;border:1px solid rgba(214,178,94,.16);background:rgba(255,255,255,.03);transition:background .15s,border-color .15s}
+#nav button.ng .gi{width:28px;height:28px;flex:none;display:grid;place-items:center;border-radius:8px;background:rgba(214,178,94,.14)}
+#nav button.ng .gt{flex:1;text-align:left}
+#nav button.ng:hover{background:rgba(214,178,94,.12);border-color:rgba(214,178,94,.5)}
+#nav button.ng.open{background:linear-gradient(90deg,rgba(214,178,94,.28),rgba(214,178,94,.06));border-color:rgba(214,178,94,.55)}
+#nav button.sub{border-radius:8px;margin:2px 0;transition:background .15s,padding .15s}
+#nav button.sub:hover{background:rgba(255,255,255,.08);padding-left:30px}
+#nav button.sub.on{background:linear-gradient(90deg,#e2c26f,#b8902f);font-weight:700;box-shadow:0 3px 10px rgba(0,0,0,.35)}
+#nav button.sub.on,#nav button.sub.on *{color:#17131a!important}
+#nav button.sub.hid{display:none}
+#nav button:focus-visible{outline:2px solid #e2c26f;outline-offset:1px}
+}</style>
+<style id="mehra-pulse-css">.pl{margin:14px 0;padding:16px 18px;border-radius:14px;background:linear-gradient(120deg,#17131a,#3a2d14);color:#f6ecd0;border:1px solid #e2c26f}
+.pl h3{margin:0 0 6px;color:#e2c26f}.pl ul{margin:6px 0 10px;padding-left:18px;line-height:1.7}.pl button{margin-right:8px;padding:7px 16px;border-radius:20px;border:1px solid #e2c26f;background:transparent;color:#e2c26f;font-weight:700;width:auto;cursor:pointer}</style>
+<script id="mehra-pulse">
+(function(){
+function lines(){const n=x=>+x||0,c=DB.settings.cur||'AED',f=v=>c+' '+v.toLocaleString('en',{maximumFractionDigits:2}),d=new Date(),today=new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+ const inv=(DB.invoices||[]).filter(r=>r.status!='Cancelled'),sale=r=>String(r.type).startsWith('Sales'),bill=r=>String(r.type).startsWith('Bill');
+ const sum=l=>l.reduce((a,r)=>a+n(r.tot||(n(r.amt)+n(r.vat))),0),un=r=>r.status!='Paid';
+ const old=inv.filter(r=>sale(r)&&un(r)&&(Date.parse(today)-Date.parse(r.date))>30*864e5);
+ return ['Sales today: '+f(sum(inv.filter(r=>sale(r)&&r.date==today))),'Purchases today: '+f(sum(inv.filter(r=>bill(r)&&r.date==today))),
+  'Unpaid sales invoices: '+f(sum(inv.filter(r=>sale(r)&&un(r)))),'Unpaid purchase bills: '+f(sum(inv.filter(r=>bill(r)&&un(r)))),
+  old.length?old.length+' unpaid sales invoice(s) are older than 30 days. Follow up.':'No unpaid sales invoice is older than 30 days.']}
+const _d=dash;dash=function(){const base=_d.apply(this,arguments);try{const t=document.createElement('template');t.innerHTML=base;const w=t.content.querySelector('.dwrap');if(!w)return base;
+ const x=document.createElement('div');x.className='pl';x.innerHTML='<h3>⚡ Business Pulse</h3><ul>'+lines().map(l=>'<li>'+l+'</li>').join('')+'</ul><button type="button" data-pl="say">🔊 Read aloud</button><button type="button" data-pl="wa">Share on WhatsApp</button>';
+ const h=w.firstElementChild;h?h.after(x):w.prepend(x);return t.innerHTML}catch(e){console.error(e);return base}};
+document.addEventListener('click',e=>{const k=e.target.dataset&&e.target.dataset.pl;if(!k)return;const text="Business Pulse\n"+lines().join('\n');
+ if(k=='wa')window.open('https://wa.me/?text='+encodeURIComponent(text),'_blank');
+ else if(window.speechSynthesis){if(speechSynthesis.speaking)speechSynthesis.cancel();else speechSynthesis.speak(new SpeechSynthesisUtterance(text))}else say('This browser cannot read aloud.')});
+})();
+</script>
 </body></html>
