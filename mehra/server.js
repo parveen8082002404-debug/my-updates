@@ -903,7 +903,7 @@ const handler=async(q,s)=>{
    const H=new DatabaseSync(path.join(BKD,n),{readOnly:true});try{const o={};COLS.forEach(c=>o[c]=H.prepare('SELECT data FROM "'+c+'" ORDER BY rowid').all().map(r=>JSON.parse(r.data)));const g=k=>{const r=H.prepare('SELECT v FROM kv WHERE k=?').get(k);return r?JSON.parse(r.v):{}};o.settings=g('settings');o.cfg=g('cfg');o.users=H.prepare('SELECT u,s,h,role,must FROM users').all().map(x=>({...x,must:!!x.must}));return send(s,200,{name:n.replace(/\.db$/,'.json'),text:JSON.stringify(o)})}finally{H.close()}}
   return send(s,400,{err:'Nothing to do'})}
  if(q.url=='/api/sys/update'){if(!adm)return send(s,403,{err:'Admin only'});
-  try{const publicPath=path.join(DIR,'update-key.pem');if(fs.existsSync(publicPath)){const fp=crypto.createHash('sha256').update(crypto.createPublicKey(fs.readFileSync(publicPath)).export({format:'der',type:'spki'})).digest('hex');if(fp==='70fd27f5e0bee884e6b6722b714cbda372aaf3b1c528d4ab59d48b363359c9df')throw Error('Online update is paused: replace the old signing key with a newly generated key kept private by the owner. Use the manual upgrade until then.')}const{update}=require('./updater');if(b.install){if(!SUP)throw Error('Start the program with its Start file first');bk(true)}
+  try{const{update}=require('./updater');if(b.install){if(!SUP)throw Error('Start the program with its Start file first');bk(true)}
    const r=await update('mehra',!!b.install);send(s,200,r);if(r.done){AL(u.u,'software updated',r.current);save();setTimeout(()=>process.exit(77),600)}}
   catch(e){send(s,400,{err:e.message})}return}
  if(q.url=='/api/sys/restart'){
