@@ -7112,7 +7112,7 @@ function html(){const p=P(),C=cats(),c=MBP.tc.calc(order()),q=lc(p.q);
  <div class="foot">${btn('Cash','settle(\'Cash\')','on')}${btn('Card','settle(\'Card\')')}${btn('Split / credit / change','settle()')}${shop()?'':btn('Print KOT','kot()')}${btn('Hold bill','hold()')}${btn('Unpaid bills ('+held.length+')','open()')}${btn('Reprint last','reprint()')}${btn('Return / refund','ret()')}${btn('New bill','set(\'id\',\'\');MBP.pos.clear()')}</div></div>`}
 MBP.pos.clear=reset;
 let IVK='sale';
-const ivFix=()=>{const d=document.getElementById('dlg');if(d)d.classList.toggle('inv',cur=='invoices'&&d.open&&!!d.querySelector('table'));
+const ivFix=()=>{const d=document.getElementById('dlg');if(d&&d.open&&window.EKIVK)IVK=window.EKIVK;if(d)d.classList.toggle('inv',cur=='invoices'&&d.open&&!!d.querySelector('table'));
  if(d&&d.classList.contains('inv'))d.querySelectorAll('h1,h2,h3').forEach(h=>{const m=h.textContent.match(/^(Add|Edit) invoices?/i);if(m){const t=m[1]+' '+(IVK=='sale'?'sales invoice':'purchase bill');if(h.textContent!==t)h.textContent=t}});
  if(cur!='invoices')return;const sale=IVK=='sale',v=document.getElementById('v');if(!v)return;const put=(el,t)=>{if(el&&el.textContent!==t)el.textContent=t};
  let cnt=0,tot=0;v.querySelectorAll('tbody tr').forEach(tr=>{const x=tr.querySelector('[onclick^="edit("]');if(!x)return;const i=+x.getAttribute('onclick').match(/\d+/)[0],r=DB.invoices[i];if(!r)return;const ok=String(r.type||'').startsWith('Sales')==sale;if((tr.style.display=='none')==ok)tr.style.display=ok?'':'none';if(ok){cnt++;if(r.status!='Cancelled')tot+=(+r.amt||0)+vI(r)}});
@@ -7121,7 +7121,7 @@ const ivFix=()=>{const d=document.getElementById('dlg');if(d)d.classList.toggle(
  const foot=[...v.querySelectorAll('p,div,span')].find(x=>!x.children.length||x.classList.contains('iv-foot'))&&[...v.querySelectorAll('p,div')].find(x=>/records?\. *Total/.test(x.textContent)&&x.textContent.length<90);if(foot){foot.classList.add('iv-foot');put(foot,cnt+' records. Total incl. VAT: '+N(tot))}
  document.querySelectorAll('#nav [data-k="v_sale"],#nav [data-k="v_purch"]').forEach(x=>x.classList.toggle('on',(x.dataset.k=='v_sale')==sale))};
 new MutationObserver(()=>ivFix()).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['open']});
-for(const [k,kind] of [['v_sale','sale'],['v_purch','buy']])screens[k]={html:()=>'',init:()=>setTimeout(()=>{IVK=kind;cur='invoices';render();buildNav();ivFix()},0)};
+for(const [k,kind] of [['v_sale','sale'],['v_purch','buy']])screens[k]={html:()=>'',init:()=>setTimeout(()=>{IVK=kind;window.EKIVK=kind;cur='invoices';render();buildNav();ivFix()},0)};
 
 MBP.pos.discount=()=>{const p=P();if(p.num===''||n(p.num)>100)return say('Type the discount percent (0 to 100) on the keypad, then press Discount %.');p.disc=n(p.num);p.discType='pct';p.num='';draw()};
 const toPos=()=>{M_='rest';show('tc_rest')};
@@ -7598,6 +7598,34 @@ const _d=dash;dash=function(){const base=_d.apply(this,arguments);try{const t=do
 document.addEventListener('click',e=>{const k=e.target.dataset&&e.target.dataset.pl;if(!k)return;const text="Business Pulse\n"+lines().join('\n');
  if(k=='wa')window.open('https://wa.me/?text='+encodeURIComponent(text),'_blank');
  else if(window.speechSynthesis){if(speechSynthesis.speaking)speechSynthesis.cancel();else speechSynthesis.speak(new SpeechSynthesisUtterance(text))}else say('This browser cannot read aloud.')});
+})();
+</script>
+<style id="ek-align">
+dialog form,.fg,.mbp-f{align-items:start!important}
+dialog form>label,.fg>label{align-self:start!important;min-width:0;margin:6px 0!important}
+dialog form>label>input:not([type=checkbox]):not([type=radio]):not([type=file]),dialog form>label>select,
+.fg>label>input:not([type=checkbox]):not([type=radio]):not([type=file]),.fg>label>select{display:block;width:100%;height:34px;box-sizing:border-box;margin-top:4px}
+dialog table td,dialog table th{vertical-align:middle}
+dialog table td input,dialog table td select{box-sizing:border-box;height:32px;max-width:100%}
+dialog table input[type=number]{text-align:right}
+main table th,main table td{vertical-align:middle}
+main .bar{align-items:center}
+</style>
+<script id="ek-party-type">
+(function(){
+const SALE='Sales (to client)',BILL='Bill (from service provider)';
+function label(el,t){const l=el&&el.closest('label');if(!l)return;const n=[...l.childNodes].find(n=>n.nodeType==3&&n.textContent.trim());if(n&&n.textContent!==t)n.textContent=t}
+const _e=edit;
+edit=function(i,pre){const r=_e.apply(this,arguments);
+ try{if(cur=='invoices'){const d=document.getElementById('dlg'),ty=d&&d.querySelector('select[name="type"]');if(ty){
+  const rec=i>=0?DB.invoices[i]:pre,t=String((rec&&rec.type)||'');
+  const bill=t?t.startsWith('Bill'):window.EKIVK=='buy';
+  const want=bill?BILL:SALE,changed=ty.value!==want;
+  [...ty.options].forEach(o=>{if(o.value!==want)o.remove()});ty.value=want;
+  window.EKIVK=bill?'buy':'sale';
+  const name=()=>label(d.querySelector('[name="party"]'),bill?'Supplier / provider':'Client');
+  name();setTimeout(()=>{if(changed)ty.dispatchEvent(new Event('change',{bubbles:true}));name()},0)}}}catch(x){console.error(x)}
+ return r};
 })();
 </script>
 </body></html>
