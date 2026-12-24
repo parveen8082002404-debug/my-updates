@@ -5,6 +5,7 @@ const http=require('http'),https=require('https'),net=require('net'),fs=require(
 const {ensureCert}=require('./selfcert');
 const _ew=process.emitWarning;process.emitWarning=(w,...a)=>/SQLite/i.test(String(w&&w.message||w))?undefined:_ew.call(process,w,...a);   // hide Node's "SQLite is experimental" notice
 let DatabaseSync;try{({DatabaseSync}=require('node:sqlite'))}catch(e){console.error('\nThis program needs Node.js version 22.13 or newer (you have '+process.version+').\nInstall the current LTS from nodejs.org, then start MEHRA again.\n');process.exit(1)}
+const netIfaces=()=>{try{return Object.values(os.networkInterfaces()).flat()}catch(e){return []}};
 const DIR=__dirname,CERTD=path.join(DIR,'certs'),APP=path.join(DIR,'MEHRA-Accounting.html');
 
 /* FREE cloud AI (optional): if ai-cloud.txt exists (line 1 = service address, line 2 = customer code) the typed AI questions go to the supplier's free cloud service. Nothing to install on this computer. */
@@ -51,6 +52,64 @@ function validateWorkflow(col,kind,data,D){
  const norm=v=>String(v??'').trim().toLowerCase();
  const date=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
  const next=(c)=>{if(c!==col)return D[c]||[];if(kind==='replace')return data;const ids=new Set(data.map(r=>String(kind==='del'?r:r._id)));return (D[c]||[]).filter(r=>!ids.has(String(r._id))).concat(kind==='del'?[]:data)};
+ if(col==='inventory'&&kind!=='del'){
+  const names=new Set();for(const r of next(col)){const k=norm(r.item);if(!k&&data.includes(r))return 'Stock item name is required';if(k&&names.has(k)&&data.some(x=>norm(x.item)===k))return 'Duplicate stock item name: '+r.item;names.add(k)}
+  const seen=new Set();for(const r of next(col)){const k=norm(r.barcode);if(!k)continue;if(seen.has(k)&&data.some(x=>norm(x.barcode)===k))return 'Duplicate barcode: '+r.barcode;seen.add(k)}
+ }
+ if(col==='rst_menu'&&kind!=='del'){
+  for(const r of data){if(!norm(r.name)||!posNum(r.price,0.01)||!['Yes','No',''].includes(String(r.avail??'')))return 'Menu item requires a name and a positive price';
+   if(next(col).some(x=>x!==r&&norm(x.name)===norm(r.name)))return 'Duplicate menu item: '+r.name;
+   if(r.stock&&!D.inventory.some(x=>norm(x.item)===norm(r.stock)&&x.kind!=='Service'))return 'Linked stock item not found';
+   if(posList(r.recipe).some(x=>!x||!posNum(x.qty,0.000001)||!D.inventory.some(i=>norm(i.item)===norm(x.item)&&i.kind!=='Service')))return 'Invalid ingredient or recipe quantity';
+  }
+ }
+ if(col==='rst_tables'&&kind!=='del')for(const r of data){if(!norm(r.name)||!posNum(r.seats,1,1000))return 'Table name and positive seat count required';if(next(col).some(x=>x!==r&&norm(x.name)===norm(r.name)))return 'Duplicate table name'}
+ if(col==='ph_meds'&&kind!=='del')for(const r of data){if(!norm(r.name)||!posNum(r.qty??0)||!posNum(r.price,0.01)||!date(r.exp))return 'Medicine name, positive selling price, stock quantity and valid expiry are required';if(r.barcode&&next(col).some(x=>x!==r&&norm(x.barcode)===norm(r.barcode)))return 'Duplicate medicine barcode'}
+ if(col==='sl_appts'&&kind!=='del'){
+  for(const r of data){if(!date(r.date)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(String(r.time||''))||!norm(r.client)||!norm(r.service)||!norm(r.staff)||!posNum(r.price??0))return 'Appointment requires valid date, time, client, service, staff and price';
+   const dur=Number(r.duration||30);if(!Number.isInteger(dur)||dur<5||dur>480)return 'Duration must be 5–480 minutes';
+   const mins=t=>Number(t.slice(0,2))*60+Number(t.slice(3,5)),start=mins(r.time);if(start+dur>1440)return 'Appointment must end the same day';
+   if(!['Cancelled','No-show'].includes(r.status)&&next(col).some(x=>String(x._id)!==String(r._id)&&x.date===r.date&&norm(x.staff)===norm(r.staff)&&!['Cancelled','No-show'].includes(x.status)&&/^\d\d:\d\d$/.test(x.time||'')&&mins(x.time)<start+dur&&mins(x.time)+Number(x.duration||30)>start))return 'This staff member has an overlapping appointment';
+  }
+ }
+ if(col==='sl_pkgs'&&kind!=='del')for(const r of data){if(!norm(r.client)||!norm(r.pkg)||!posNum(r.sessions,1,10000)||!Number.isInteger(+r.sessions)||!posNum(r.used??0,0,+r.sessions)||!Number.isInteger(+(r.used??0))||!posNum(r.price??0)||!date(r.exp))return 'Package requires a client, name, valid expiry and sessions; used sessions cannot exceed purchased sessions';const old=D[col].find(x=>String(x._id)===String(r._id));if(old&&+r.used>+old.used&&r.exp<posToday())return 'This package has expired'}
+ if(col==='rst_resv'&&kind!=='del')for(const r of data){if(!date(r.date)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(String(r.time||''))||!norm(r.name)||!posNum(r.guests,1,1000))return 'Reservation needs date, time, guest name and guest count';if(r.table&&r.status==='Booked'&&next(col).some(x=>String(x._id)!==String(r._id)&&x.date===r.date&&x.time===r.time&&norm(x.table)===norm(r.table)&&x.status==='Booked'))return 'Table already reserved at this time'}
+ // Operational business records use the same validation on every entry channel.
+ const bizRules={
+  tl_orders:{req:['cust','garment','no','date','due'],dates:['date','trial','due'],num:['qty','rate','adv'],positive:['qty'],pair:['date','due'],unique:'no'},
+  tl_meas:{req:['cust'],num:['neck','chest','waist','hip','shoulder','sleeve','length']},
+  gr_jobs:{req:['no','date','plate','cust','complaint'],dates:['date','due','next'],num:['parts','labour'],pair:['date','due'],unique:'no'},
+  ln_orders:{req:['no','date','cust','service','due'],dates:['date','due'],num:['pieces','amt','paid'],positive:['pieces'],pair:['date','due'],unique:'no'},
+  cl_visits:{req:['date','patient','doctor'],dates:['date','follow'],num:['fee'],pair:['date','follow']},
+  rn_units:{req:['code','name','type'],num:['rent'],unique:'code'},
+  rn_leases:{req:['tenant','unit','start','end'],dates:['start','end'],num:['rent','cheques','dep'],positive:['cheques'],pair:['start','end']},
+  ct_projects:{req:['code','name','client'],dates:['start','end'],num:['value','pct'],pair:['start','end'],unique:'code'},
+  ct_bills:{req:['date','project','client'],dates:['date'],num:['amt','retn'],positive:['amt']},
+  sc_students:{req:['name','grade'],num:['fee']},
+  sc_fees:{req:['date','student','month','pay'],dates:['date'],num:['amt'],positive:['amt']},
+  fac_boms:{req:['code','product'],num:['outqty','scrap','labour','overhead'],positive:['outqty'],unique:'code'},
+  fac_orders:{req:['no','date','product'],dates:['date','due'],num:['qty','mhrs','out','rej'],positive:['qty'],pair:['date','due'],unique:'no'},
+  fac_logs:{req:['date','product'],dates:['date'],num:['plan','out','rej','down','ops']},
+  fac_machines:{req:['code','name'],dates:['next'],num:['cap','costhr'],unique:'code'},
+  fac_qc:{req:['date','product','result'],dates:['date'],num:['sample','passed','failed']},
+  fac_waste:{req:['date','item','reason'],dates:['date'],num:['qty'],positive:['qty']}
+ };
+ const rule=bizRules[col];
+ if(rule&&kind!=='del')for(const r of data){
+  for(const k of rule.req||[])if(!norm(r[k]))return 'Required field: '+k;
+  for(const k of rule.dates||[])if(r[k]&&!date(r[k]))return 'Invalid '+k+' date';
+  for(const k of rule.num||[])if(r[k]!=null&&r[k]!==''&&!posNum(r[k]))return 'Invalid '+k+'; enter a nonnegative number';
+  for(const k of rule.positive||[])if(!posNum(r[k],0.000001))return k+' must be above zero';
+  if(rule.pair&&r[rule.pair[0]]&&r[rule.pair[1]]&&r[rule.pair[0]]>r[rule.pair[1]])return rule.pair[1]+' cannot be before '+rule.pair[0];
+  if(rule.unique&&next(col).some(x=>x!==r&&norm(x[rule.unique])===norm(r[rule.unique])))return 'Duplicate '+rule.unique+': '+r[rule.unique];
+  if(col==='tl_orders'&&+r.adv>+r.qty*+r.rate)return 'Advance exceeds order value';
+  if(col==='ln_orders'&&+r.paid>+r.amt)return 'Paid amount exceeds order total';
+  if(col==='ct_projects'&&+r.pct>100)return 'Progress cannot exceed 100%';
+  if(col==='ct_bills'&&+r.retn>+r.amt)return 'Retention exceeds bill amount';
+  if(col==='rn_leases'&&(!Number.isInteger(+r.cheques)||!D.rn_units.some(x=>norm(x.code)===norm(r.unit))))return 'Select an existing property and whole number of cheques';
+  if(col==='sc_fees'&&(!/^\d{4}-(0[1-9]|1[0-2])$/.test(r.month)||!D.sc_students.some(x=>norm(x.name)===norm(r.student))))return 'Select an existing student and enter a valid fee month (YYYY-MM)';
+  if(col==='fac_qc'&&(+r.passed||0)+(+r.failed||0)>(+r.sample||0))return 'Passed and failed count exceeds sample size';
+ }
  if(col==='payroll'&&kind!=='del'){
   const seen=new Set();for(const r of next(col)){const k=norm(r.emp)+'|'+r.month;if(seen.has(k))return 'Duplicate employee payroll month';seen.add(k)}
   for(const r of data){const days=Number(D.settings.div)||new Date(Number(r.month.slice(0,4)),Number(r.month.slice(5,7)),0).getDate();const worked=r.days==null||r.days===''?days:Number(r.days);if(worked>days)return 'Days worked exceed payroll divisor';if(Number(r.ded||0)>Number(r.basic)*worked/days+Number(r.allow||0)+Number(r.ot||0)+0.000001)return 'Deductions exceed gross salary';}
@@ -84,7 +143,7 @@ const mk=(u,p,role,must)=>{const s=crypto.randomBytes(16).toString('hex');return
 const firstAdmin=()=>{const pw=crypto.randomBytes(12).toString('base64url');console.log('\n=====================================================\n FIRST RUN. Sign in with:  admin   /   '+pw+'\n Shown only once - write it down. You must choose your own password at first sign-in.\n=====================================================\n');return mk('admin',pw,'admin',true)};
 // ---- SQLite storage. One table per collection (id + the row as JSON), plus users and key/value (settings, cfg). ----
 // ---- Multi-company: every company has its own folder (own database, users, backups, logo, audit trail). The first company stays in this folder. ----
-let db,tx,idOf,dbPut,dbDel,dbAll,putMeta,D,kvGet,PORT,SUP,BRD,ICO,save,BKD,BKRE,AUDH,AUD,ALF,AL,sh,desc,diff,snap,BK2,copy2,bk,armBk,FACE,saveFace,NOFACE,DBF,F,soon;let CURIP='',AUX=null,CUR='main';
+let db,tx,idOf,dbPut,dbDel,dbAll,putMeta,D,kvGet,PORT,SUP,BRD,ICO,save,BKD,BKRE,AUDH,AUD,ALF,AL,sh,desc,diff,snap,BK2,copy2,bk,armBk,FACE,saveFace,NOFACE,DBF,F,soon;let CURIP='',AUX=null,CUR='main',POS_AUDIT_STRICT=false,resetAudit;
 const initCo=(DIRX,SEED)=>{const F=path.join(DIRX,'data.json'),DBF=path.join(DIRX,'mehra.db');
 const db=new DatabaseSync(DBF);
 db.exec('PRAGMA journal_mode=WAL;PRAGMA synchronous=FULL;PRAGMA busy_timeout=5000');
@@ -133,7 +192,7 @@ const AUDH=r=>crypto.createHash('sha256').update(JSON.stringify([r.prev,r.t,r.u,
 const AUD=(u,a,d,col,rid,bf,af,t8)=>{try{const X=AUX;AUX=null;if(col===undefined&&X){col=X[0];rid=X[1];bf=X[2];af=X[3]}
  if(AUDP==null){const l=db.prepare('SELECT h FROM audit ORDER BY seq DESC LIMIT 1').get();AUDP=l?l.h:'GENESIS'}
  const r={prev:AUDP,t:t8||new Date().toISOString(),u:String(u||''),ip:CURIP,a:String(a||''),col:col||'',rid:rid==null?'':String(rid),d:String(d||'').slice(0,3000),bf:bf==null?'':JSON.stringify(bf).slice(0,20000),af:af==null?'':JSON.stringify(af).slice(0,20000)};r.h=AUDH(r);
- db.prepare('INSERT INTO audit(t,u,ip,a,col,rid,d,bf,af,prev,h) VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(r.t,r.u,r.ip,r.a,r.col,r.rid,r.d,r.bf,r.af,r.prev,r.h);AUDP=r.h}catch(e){AUDP=null;console.error('audit log:',e.message)}};
+ db.prepare('INSERT INTO audit(t,u,ip,a,col,rid,d,bf,af,prev,h) VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(r.t,r.u,r.ip,r.a,r.col,r.rid,r.d,r.bf,r.af,r.prev,r.h);AUDP=r.h}catch(e){AUDP=null;console.error('audit log:',e.message);if(POS_AUDIT_STRICT)throw e}};
 const ALF=path.join(DIRX,'activity.log');
 const AL=(user,act,detail)=>{AUD(user,act,detail);try{fs.appendFileSync(ALF,JSON.stringify({t:new Date().toISOString(),u:user,a:act,d:String(detail||'').slice(0,1500)})+'\n')}catch(e){}};
 try{if(!db.prepare('SELECT 1 FROM audit LIMIT 1').get()&&fs.existsSync(ALF)){db.exec('BEGIN');fs.readFileSync(ALF,'utf8').split('\n').filter(Boolean).slice(-20000).forEach(l=>{try{const x=JSON.parse(l);AUD(x.u,'[legacy] '+x.a,x.d,'','',null,null,x.t)}catch(e){}});db.exec('COMMIT')}}catch(e){try{db.exec('ROLLBACK')}catch(x){}AUDP=null}   // one-time import of the old activity.log
@@ -159,12 +218,12 @@ let FACE=Object.assign(Object.create(null),kvGet('face')||{});
 const saveFace=()=>db.prepare('INSERT INTO kv(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v').run('face',JSON.stringify(FACE));
 const NOFACE=path.join(DIRX,'no-face.txt');   // emergency switch: create this empty file next to server.js to turn the face check off, delete it to turn it on again
 
-return {soon,stopBk:()=>{clearInterval(BKT);clearTimeout(JT)},db,tx,idOf,dbPut,dbDel,dbAll,putMeta,D,kvGet,PORT,SUP,BRD,ICO,save,BKD,BKRE,AUDH,AUD,ALF,AL,sh,desc,diff,snap,BK2,copy2,bk,armBk,FACE,saveFace,NOFACE,DBF,F}};
+return {resetAudit:()=>{AUDP=null},soon,stopBk:()=>{clearInterval(BKT);clearTimeout(JT)},db,tx,idOf,dbPut,dbDel,dbAll,putMeta,D,kvGet,PORT,SUP,BRD,ICO,save,BKD,BKRE,AUDH,AUD,ALF,AL,sh,desc,diff,snap,BK2,copy2,bk,armBk,FACE,saveFace,NOFACE,DBF,F}};
 const MAINSEED={co:'Your Company Name',lic:'',licExp:'',addr:''},BLANKSEED={co:'New company',lic:'',licExp:'',addr:''};
 const COF=path.join(DIR,'companies.json'),CTXS={};let COS=[];try{COS=JSON.parse(fs.readFileSync(COF,'utf8'))}catch(e){}
 if(!COS.some(c=>c.id=='main'))COS.unshift({id:'main',dir:''});
 const openCo=(id,seed)=>{if(CTXS[id])return CTXS[id];const c=COS.find(x=>x.id==id),dx=c.dir?path.join(DIR,c.dir):DIR;fs.mkdirSync(dx,{recursive:true});const x=initCo(dx,seed||(id=='main'?MAINSEED:BLANKSEED));x.id=id;return CTXS[id]=x};
-const use=x=>{({db,tx,idOf,dbPut,dbDel,dbAll,putMeta,D,kvGet,PORT,SUP,BRD,ICO,save,BKD,BKRE,AUDH,AUD,ALF,AL,sh,desc,diff,snap,BK2,copy2,bk,armBk,FACE,saveFace,NOFACE,DBF,F,soon}=x);CUR=x.id};
+const use=x=>{({resetAudit,db,tx,idOf,dbPut,dbDel,dbAll,putMeta,D,kvGet,PORT,SUP,BRD,ICO,save,BKD,BKRE,AUDH,AUD,ALF,AL,sh,desc,diff,snap,BK2,copy2,bk,armBk,FACE,saveFace,NOFACE,DBF,F,soon}=x);CUR=x.id};
 const coName=c=>openCo(c.id).D.settings.co||c.id;
 const selCo=q=>{const id=q.headers['x-co']||new URLSearchParams(String(q.url).split('?')[1]||'').get('co')||'main';use(openCo(COS.some(c=>c.id==id)?id:'main'))};
 COS.forEach(c=>openCo(c.id));use(CTXS.main);
@@ -224,6 +283,266 @@ const WAok=(q,r,type,chal,cred)=>{try{
  if(!cred)return true;
  const pk=crypto.createPublicKey({key:Buffer.from(cred.pub,'base64url'),format:'der',type:'spki'}),data=Buffer.concat([ad,crypto.createHash('sha256').update(cd).digest()]);
  return crypto.verify('sha256',data,cred.alg==-7?{key:pk,dsaEncoding:'der'}:pk,Buffer.from(String(r.sig||''),'base64url'))}catch(e){return false}};
+// Counter transactions: authoritative validation, numbering, inventory, posting and audit in one DB transaction.
+const POS_BIZ=/^(restaurant|supermarket|clinic|pharma|salon|laundry|tailor|workshop|trading)/i;
+const posNorm=v=>String(v??'').trim().toLowerCase();
+const posR=v=>Math.round((v+Number.EPSILON)*100)/100;
+const posQ=v=>Math.round(v*1e6)/1e6;
+const posList=v=>{try{const x=typeof v==='string'?JSON.parse(v):v;return Array.isArray(x)?x:[]}catch{return[]}};
+const posDate=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
+const posNum=(v,lo=0,hi=1e9)=>v!==null&&v!==undefined&&String(v).trim()!==''&&['number','string'].includes(typeof v)&&Number.isFinite(Number(v))&&+v>=lo&&+v<=hi;
+const posFail=(message,status=400)=>{throw Object.assign(new Error(message),{posStatus:status})};
+const posSet=(k,d)=>{const v=D.settings['f_'+k];return v==null||v===''?d:v};
+const posStockOn=()=>!['0','false'].includes(String(posSet('rst_stock',1)));
+const posToday=()=>new Date().toLocaleDateString('en-CA');
+const posTime=()=>new Date().toTimeString().slice(0,5);
+const posLocked=d=>{if(d&&((D.settings.booksClosed&&d<=D.settings.booksClosed)||locked(d)))posFail('The accounting period for this bill is closed.',423)};
+const posStaff=adm=>!adm&&POS_BIZ.test(String(D.settings.biz||''));
+const posRows=(c,adm)=>{
+ if(!posStaff(adm))return rows(c,adm);
+ if(!['inventory','stockmoves','stockgroups','stockcategories','units','godowns','clients','rst_tables','rst_resv','rst_menu','rst_orders','rst_shifts','sl_appts','sl_pkgs','ph_meds'].includes(c))return [];
+ if(c==='clients')return D[c].map(({_id,name,mob,phone,addr,status})=>({_id,name,mob,phone,addr,status}));
+ if(c==='inventory')return D[c].map(({_id,item,kind,qty,min,price,barcode,scat,cat,unit,godown})=>({_id,item,kind,qty,min,price,barcode,scat,cat,unit,godown}));
+ if(c==='ph_meds')return D[c].map(({_id,name,qty,min,price,barcode,batch,exp})=>({_id,name,qty,min,price,barcode,batch,exp}));
+ if(c==='stockmoves')return D[c].map(({_id,item,godown,batch,mfg,exp,date,qty,type,vchId,vchCol,posid})=>({_id,item,godown,batch,mfg,exp,date,qty,type,vchId,vchCol,posid}));
+ if(c==='rst_shifts')return D[c]; // operational closing data, not accounting vouchers
+ return D[c];
+};
+const posPublicSettings=()=>Object.fromEntries(Object.entries(D.settings).filter(([k])=>/^(co|appName|biz|cur|vat|trn|addr|addr1|phone|country|logoVer|offers|loyalty|posTaxInclusive)$/.test(k)||k.startsWith('f_rst_')));
+const posTicketKeys=['Cash','Card','Online / wallet','Credit (customer account)'];
+function posCalc(o,lines=posList(o.lines)){
+ if(o.retOf&&o.returnAmounts)return {...o.returnAmounts};
+ const sub=posR(lines.filter(l=>l.st!='Void').reduce((a,l)=>a+(+l.qty-(+l.by?Math.sign(+l.qty)*Math.floor(Math.abs(+l.qty)/(+l.bx + +l.by))*+l.by:0))*+l.price,0));
+ const dsc=o.discType==='amt'?Math.min(sub,+o.disc||0):posR(sub*Math.min(100,+o.disc||0)/100);
+ const base=posR(sub-dsc),svc=posR(base*(+o.svcPct||0)/100),dl=+o.delivery||0,gross=posR(base+svc+dl),rate=(+o.vatPct||0)/100,inc=o.taxInclusive===true||o.taxInclusive==='1',tx=inc?posR(gross/(1+rate)):gross,vat=inc?posR(gross-tx):posR(tx*rate);
+ return{sub,dsc,svc,dl,tx,vat,tot:posR(tx+vat)};
+}
+function posNo(prefix,rows,field='no'){
+ let max=0;for(const r of rows){const m=String(r[field]||'').match(/(\d+)$/);if(m&&Number.isSafeInteger(+m[1]))max=Math.max(max,+m[1])}
+ return prefix+'-'+String(max+1).padStart(4,'0');
+}
+function posCommit(changes,u){
+ // No mutation of live arrays until all writes and their audit records commit.
+ POS_AUDIT_STRICT=true;try{tx(()=>{for(const [col,v] of Object.entries(changes)){
+  if(v.del?.length){for(const id of v.del){const old=D[col].find(x=>String(x._id)===String(id));AUD(u.u,'counter removed '+col,String(id),col,id,old,null)}dbDel(col,v.del)}
+  if(v.put?.length){dbPut(col,v.put);for(const r of v.put){const old=D[col].find(x=>String(x._id)===String(r._id));AUD(u.u,'counter saved '+col,String(r.no||r.item||r._id),col,r._id,old,r)}}
+ }})}catch(e){ // reset audit chain after rollback by reopening from DB on next audit
+  resetAudit();throw e;
+ }finally{POS_AUDIT_STRICT=false}
+ for(const [col,v] of Object.entries(changes)){const ids=new Set([...(v.del||[]),...(v.put||[]).map(r=>r._id)].map(String));D[col]=D[col].filter(r=>!ids.has(String(r._id))).concat(v.put||[])}
+ soon();
+}
+function posResponse(s,u,changes={},record){const out={};for(const c of Object.keys(changes))if(u.role==='admin'||!ADMC.includes(c))out[c]=posRows(c,u.role==='admin');return send(s,200,{rows:D.rst_orders,updates:out,record})}
+// Counter stock purchase: one durable transaction for catalogue, supplier bill and stock receipts.
+function counterPurchase(s,u,b){
+ if(u.role!=='admin')posFail('Only an administrator can post purchases.',403);
+ if(!POS_BIZ.test(String(D.settings.biz||'')))posFail('Counter purchase is available only for counter-business profiles.',403);
+ const clean=(x,max)=>typeof x==='string'?x.trim().slice(0,max):'',id=clean(b.requestId,100),party=clean(b.supplier,160),no=clean(b.invoiceNo,120),date=clean(b.date,10),trn=clean(b.trn,30);
+ if(!/^[a-zA-Z0-9_-]{8,100}$/.test(id))posFail('Invalid purchase request. Reopen the voucher.');
+ const response=(r,already)=>send(s,200,{record:r,already,updates:{inventory:D.inventory,invoices:D.invoices,stockmoves:D.stockmoves}});
+ const prev=D.invoices.find(x=>x.counterPurchaseId===id);
+ if(prev){if(posNorm(prev.party)!==posNorm(party)||posNorm(prev.no)!==posNorm(no)||prev.date!==date)posFail('This purchase request was already saved. Open the purchase bills list.',409);return response(prev,true)}
+ if(!party||!no||!posDate(date)||!Array.isArray(b.lines)||!b.lines.length||b.lines.length>500)posFail('Enter supplier, invoice reference, valid date and at least one stock item.');
+ if(trn&&!/^\d{15}$/.test(trn))posFail('Supplier tax registration number must contain 15 digits.');
+ posLocked(date);if(D.settings.f_lock&&date<=D.settings.f_lock)posFail('The accounting period is locked.',423);
+ if(D.settings.f_backdate===false||D.settings.f_backdate==='0'){if(date<posToday())posFail('Back-dated vouchers are disabled.')}
+ if(D.invoices.some(r=>!String(r.type).startsWith('Sales')&&posNorm(r.no)===posNorm(no)&&posNorm(r.party)===posNorm(party)))posFail('This supplier invoice number is already saved.',409);
+ const rate=Number(b.vatRate),salesRate=Number(D.settings.vat||0);
+ if(!posNum(b.vatRate,0,100)||!Number.isFinite(salesRate)||salesRate<0||salesRate>100)posFail('Invalid VAT rate.');
+ const invId='qp-'+id;if(D.invoices.some(x=>x._id===invId)||D.stockmoves.some(x=>String(x._id).startsWith('qpmv-'+id+'-')))posFail('Purchase request reference already exists.',409);const pno=posNo('PUR',D.invoices,'pno'),dg=D.godowns.find(g=>String(g.name||'').trim())?.name||'Main store';
+ const staged=new Map(D.inventory.map(r=>[String(r._id),{...r}])),updates=new Map(),moves=[],rows=[];
+ let net=0,vat=0,gross=0;
+ const priceInclusive=D.settings.posTaxInclusive===true||D.settings.posTaxInclusive==='1';
+ if(b.salesVatRate!==undefined&&Number(b.salesVatRate)!==salesRate||b.priceBasis&&b.priceBasis!==(priceInclusive?'inc':'ex'))posFail('Sales VAT configuration changed. Reopen the purchase voucher and review selling prices.',409);
+ const same=(a,b)=>Math.abs(a-b)<0.000001;
+ for(const l of b.lines){
+  if(!l||typeof l!=='object')posFail('Invalid purchase item.');
+  const barcode=clean(l.barcode,120),name=clean(l.item,160),batch=clean(l.batch,120),expiry=clean(l.expiry,10),qty=Number(l.qty),unitGross=Number(l.purchaseIncl);
+  if(!name||!posNum(l.qty,0.000001,1e6)||!same(posQ(qty),qty)||!posNum(l.purchaseIncl,0,1e8)||!same(posR(unitGross),unitGross))posFail('Enter a valid item, positive quantity and VAT-inclusive unit purchase price (two decimal places).');
+  if(expiry&&(!posDate(expiry)||expiry<date||!batch))posFail('Expiry requires a batch number and cannot precede the purchase date.');
+  if(barcode&&/^(clinic|pharma)/i.test(D.settings.biz||'')&&D.ph_meds.some(m=>posNorm(m.barcode||m.batch)===posNorm(barcode)))posFail('This barcode belongs to a medicine batch. Use Medicines & expiry for regulated medicine stock.');
+  const byName=[...staged.values()].filter(x=>posNorm(x.item)===posNorm(name)),byCode=barcode?[...staged.values()].filter(x=>posNorm(x.barcode)===posNorm(barcode)):[];
+  if(byName.length>1||byCode.length>1||byName.length&&byCode.length&&byName[0]._id!==byCode[0]._id||byCode.length&&posNorm(byCode[0].item)!==posNorm(name))posFail('Barcode and item name refer to different stock items: '+name);
+  const old=byName[0]||byCode[0];
+  if(old?.kind==='Service')posFail('Service items cannot receive stock. Use an accounting-wise purchase bill.');
+  if(old?.barcode&&barcode&&posNorm(old.barcode)!==posNorm(barcode))posFail('Barcode differs from the existing item master: '+name+'. Correct the barcode in Stock items first.');
+  if(old?.batch==='Yes'&&!batch)posFail('Batch number is required for '+name);
+  const unitNet=posQ(unitGross/(1+rate/100)),lineGross=posR(qty*unitGross),lineNet=posR(lineGross/(1+rate/100)),lineVat=posR(lineGross-lineNet);
+  const r=old?{...old}:{_id:'qpit-'+crypto.randomBytes(12).toString('hex'),item:name,kind:'Goods',qty:0,min:0,godown:dg,cost:0,price:0};
+  if(barcode)r.barcode=barcode;if(batch)r.batch='Yes';r.cost=unitNet;r.sup=party;r.purchaseInclVat=unitGross;r.purchaseVatRate=rate;
+  const hasSale=l.saleBasis==='ex'||l.saleBasis==='inc';
+  if(hasSale){
+   const amount=Number(l.saleAmount);
+   if(!posNum(l.saleAmount,0,1e8)||!same(posR(amount),amount))posFail('Enter a valid selling unit price (two decimal places).');
+   const ex=l.saleBasis==='ex'?amount:posR(amount/(1+salesRate/100)),inc=l.saleBasis==='inc'?amount:posR(amount*(1+salesRate/100));
+   const earlier=updates.get(r._id);if(earlier&&earlier.saleVatRate===salesRate&&earlier.saleExVat!=null&&(!same(+earlier.saleExVat,ex)||!same(+earlier.saleInclVat,inc)))posFail('Use the same selling price for all batches of '+name+' in this voucher.');
+   r.saleExVat=ex;r.saleInclVat=inc;r.saleVatRate=salesRate;r.salePriceBasis=priceInclusive?'inc':'ex';r.price=priceInclusive?inc:ex;
+  }
+  if(!hasSale&&l.saleAmount!==''&&l.saleAmount!==null&&l.saleAmount!==undefined)posFail('Select a selling price basis.');
+  staged.set(String(r._id),r);updates.set(String(r._id),r);
+  rows.push({desc:r.item,qty,unit:unitNet,tot:lineNet,abs:0,vat:lineVat,gross:lineGross,barcode:r.barcode||'',purchaseIncl:unitGross,saleEx:r.saleExVat??null,saleIncl:r.saleInclVat??null,bt:batch,ex:expiry,gd:r.godown||dg});
+  moves.push({_id:'qpmv-'+id+'-'+moves.length,date,type:'Purchase',item:r.item,godown:r.godown||dg,batch,exp:expiry,mfg:'',qty,ref:no,note:party,invId:invId,counterPurchaseId:id});
+  net=posR(net+lineNet);vat=posR(vat+lineVat);gross=posR(gross+lineGross);
+ }
+ const supplier=D.suppliers.find(x=>posNorm(x.name)===posNorm(party));
+ const rec={_id:invId,counterPurchaseId:id,no,pno,type:'Bill (from service provider)',mode:'Item-wise',party,date,due:date,desc:'Stock purchase '+pno,amt:net,vatx:rate>0?'Yes':'No',vat,tot:gross,status:'Unpaid',ptr:rate>0?'Standard rated':'',trn:trn||supplier?.trn||'',addr:supplier?.addr||'',lines:JSON.stringify({d:30,rows}),purchaseVatRate:rate,sled:'Purchase A/c'};
+ const rowsToSave=[...updates.values()],err=validateAccountingRow('invoices',rec)||rowsToSave.map(r=>validateAccountingRow('inventory',r)).find(Boolean)||validateWorkflow('inventory','put',rowsToSave,D)||validateWorkflow('stockmoves','put',moves,{...D,inventory:[...staged.values()]});
+ if(err)posFail(err);
+ const changes={inventory:{put:rowsToSave},invoices:{put:[rec]},stockmoves:{put:moves}};
+ if(!D.ledgers.some(r=>posNorm(r.name)==='purchase a/c'))changes.ledgers={put:[{_id:'qp-led-'+crypto.randomBytes(8).toString('hex'),name:'Purchase A/c',grp:'Purchase Accounts',ob:0,obt:'Dr'}]};
+ posCommit(changes,u);return send(s,200,{record:rec,already:false,updates:{inventory:D.inventory,invoices:D.invoices,stockmoves:D.stockmoves,ledgers:D.ledgers}})
+}
+function posCatalogue(o,l){
+ if(o.type!=='Counter'){
+  const m=D.rst_menu.find(m=>String(m._id)===String(l.id));if(!m)return null;
+  return {name:m.name,price:+m.price,menu:m,avail:m.avail!=='No'};
+ }
+ if(/^(clinic|pharma)/i.test(D.settings.biz||'')&&l.med){const m=D.ph_meds.find(m=>String(m._id)===String(l.id)&&String(m._id)===String(l.med));return m?{name:m.name,price:+m.price,med:m,avail:posDate(m.exp)&&m.exp>=posToday()}:null}
+ const it=D.inventory.find(m=>String(m._id)===String(l.id));return it?{name:it.item,price:+it.price,it,avail:true}:null;
+}
+function posPrice(o,m){
+ const day=posToday(),time=posTime(),offer=(D.settings.offers||[]).find(x=>posNorm(x.item)===posNorm(m.name)&&(!x.from||day>=x.from)&&(!x.to||day<=x.to)&&(!x.t1||time>=x.t1)&&(!x.t2||time<=x.t2));
+ return {price:offer&&+offer.price>0?+offer.price:m.price,bx:offer&&+offer.bx>0&&+offer.by>0?+offer.bx:0,by:offer&&+offer.bx>0&&+offer.by>0?+offer.by:0}
+}
+const posLineKey=l=>JSON.stringify([String(l.id),+l.price,+l.bx||0,+l.by||0]);
+function posValidateLines(o,old,u){
+ const ls=posList(o.lines),a=posList(old?.lines),staff=u.role!=='admin';
+ if(!ls.length||ls.length>500||!ls.some(l=>l&&l.st!=='Void'))posFail('Add at least one active line.');
+ const before=new Map(),after=new Map();
+ for(const l of a.filter(x=>x.st!=='Void'))before.set(posLineKey(l),(before.get(posLineKey(l))||0)+Number(l.qty));
+ for(const l of ls){
+  if(!l||typeof l!=='object'||!String(l.id||'').trim()||!posNum(l.qty,0.000001,1e6)||!posNum(l.price)||!posNum(l.bx??0,0,1e6)||!posNum(l.by??0,0,1e6)||(+l.by>0&&!(+l.bx>0)))posFail('Invalid item, rate, quantity or offer.');
+  if(l.st==='Void'){if(staff&&!a.some(x=>x.st==='Void'&&posLineKey(x)===posLineKey(l)&&+x.qty===+l.qty))posFail('Only an administrator may void a line.',403);continue}
+  const k=posLineKey(l),q=(after.get(k)||0)+Number(l.qty);after.set(k,q);
+  const m=posCatalogue(o,l);if(!m||!m.avail)posFail('Item unavailable, expired or missing: '+String(l.name||l.id));
+  const p=posPrice(o,m),appt=o.appointmentId&&D.sl_appts.find(x=>x._id===o.appointmentId);if(appt&&m.it?.kind==='Service'&&posNorm(m.name)===posNorm(appt.service)){p.price=+appt.price;p.bx=0;p.by=0}
+  if(staff&&q>(before.get(k)||0)+1e-6&&(Math.abs(+l.price-p.price)>0.00001||(+l.bx||0)!==p.bx||(+l.by||0)!==p.by))posFail('Item rate or offer has changed. Reload and add the item again.',409);
+  l.name=m.name;if(m.menu)l.station=m.menu.station||'Kitchen';l.stock=m.it&&m.it.kind!=='Service'?m.it.item:(m.menu?.stock||'');l.med=m.med?m.med._id:undefined;
+ }
+ if(staff&&[...before].some(([k,v])=>(after.get(k)||0)<v-1e-6))posFail('Only an administrator can remove or change saved items.',403);
+ return ls;
+}
+function posPrepareStock(o,ls){
+ const dg=D.godowns.find(g=>String(g.name||'').trim())?.name||'Main store',need=new Map(),meds=new Map(),stockmoves=[],medUpdates=[];
+ const consume=(name,qty)=>{const it=D.inventory.find(i=>posNorm(i.item)===posNorm(name));if(!it||it.kind==='Service')posFail('Missing stock item or ingredient: '+name);if(!posNum(qty,0.000001,1e9))posFail('Invalid recipe or stock quantity: '+name);need.set(it._id,posQ((need.get(it._id)||0)+qty))};
+ for(const l of ls.filter(x=>x.st!=='Void')){
+  const m=posCatalogue(o,l);if(!m||!m.avail)posFail('Unavailable item: '+l.name);
+  if(m.med){meds.set(m.med._id,posQ((meds.get(m.med._id)||0)+ +l.qty));continue}
+  if(!posStockOn()&&o.type!=='Counter')continue;
+  if(m.it&&m.it.kind!=='Service')consume(m.it.item,+l.qty);
+  if(m.menu){const rs=posList(m.menu.recipe);if(rs.length)for(const r of rs)consume(r.item,+r.qty*+l.qty);else if(m.menu.stock)consume(m.menu.stock,(+m.menu.sqty||1)*+l.qty)}
+ }
+ for(const [id,qty] of meds){const m=D.ph_meds.find(x=>x._id===id);if(!m||qty>+m.qty+1e-6||m.exp&&m.exp<posToday())posFail('Insufficient or expired medicine: '+(m?.name||id));medUpdates.push({...m,qty:posQ(+m.qty-qty)})}
+ for(const [id,qty] of need){
+  const it=D.inventory.find(x=>x._id===id),b=new Map();
+  const add=(batch,g,q,mfg,exp)=>{const k=JSON.stringify([g,batch]),v=b.get(k)||{batch,godown:g,qty:0};v.qty=posQ(v.qty+q);if(mfg)v.mfg=mfg;if(exp)v.exp=exp;b.set(k,v)};
+  add('',it.godown||dg,+it.qty||0,'','');
+  for(const m of D.stockmoves)if(posNorm(m.item)===posNorm(it.item)&&(m.date<=o.date||+m.qty<0))add(String(m.batch||''),m.godown||dg,+m.qty||0,m.mfg,m.exp);
+  let left=qty;const available=[...b.values()].filter(x=>x.qty>0&&(!x.exp||x.exp>=o.date)).sort((a,b)=>String(a.exp||'9999').localeCompare(String(b.exp||'9999'))||Number(b.godown===(it.godown||dg))-Number(a.godown===(it.godown||dg)));
+  // Prefer the item's configured store, then other locations with earliest expiry.
+  for(const v of available){if(left<=1e-6)break;const take=Math.min(v.qty,left);left=posQ(left-take);stockmoves.push({_id:'posmv-'+o._id+'-'+stockmoves.length,date:o.date,type:o.type==='Counter'?'Sale':'Consumed',item:it.item,godown:v.godown,batch:v.batch,mfg:v.mfg||'',exp:v.exp||'',qty:-take,ref:o.no,note:'Counter sale '+o.no,vchId:o._id,vchCol:'rst_orders',posid:o._id})}
+  if(left>1e-6)posFail('Insufficient sellable stock: '+it.item+' (short '+left+'). No payment was saved.',409);
+ }
+ return {stockmoves,medUpdates};
+}
+function posSale(o,ls,changes){
+ const c=posCalc(o,ls),pays=posList(o.pay),party=String(o.cust||'').trim()||(o.type==='Counter'?'Cash customer':String(posSet('rst_party','Restaurant walk-in sales')).trim()||'Restaurant walk-in sales');
+ if(pays.length>5||pays.some(p=>!p||!posTicketKeys.includes(p.m)||!posNum(p.a,0.01)||Math.abs(posR(+p.a)-+p.a)>1e-6))posFail('Invalid payment method or amount.');
+ if(Math.abs(posR(pays.reduce((a,p)=>a+ +p.a,0))-c.tot)>0.001||c.tot<0)posFail('Payments must exactly match the bill total.');
+ const credit=posR(pays.filter(p=>p.m.startsWith('Credit')).reduce((a,p)=>a+ +p.a,0));
+ if(credit&&!String(o.cust||'').trim())posFail('Select a named customer for credit sales.');
+ if(credit&&!D.clients.some(x=>posNorm(x.name)===posNorm(o.cust)))posFail('Create the customer account before accepting credit.');
+ const stock=posPrepareStock(o,ls),oldInv=D.invoices.find(x=>x.posid===o._id);
+ if(oldInv&&D.receipts.some(x=>x.inv===oldInv.no))posFail('This legacy bill already has receipts. Reconcile it before checkout.',409);
+ if(oldInv)posLocked(oldInv.date);
+ const no=oldInv?.no||'POS-'+o.no;
+ if(D.invoices.some(x=>x.no===no&&String(x.type).startsWith('Sales')&&x._id!==oldInv?._id))posFail('Invoice number already exists. Contact the administrator.',409);
+ const inv={...(oldInv||{}),_id:oldInv?._id||'posinv-'+o._id,posid:o._id,no,type:'Sales (to client)',party,date:o.date,due:o.date,desc:'Counter bill '+o.no,amt:String(c.tx),vatx:c.vat?'Yes':'No',vat:String(c.vat),tot:String(c.tot),status:credit?(credit<c.tot?'Partially paid':'Unpaid'):'Paid',pd:credit?'':o.date,job:'Counter sales',mode:'Accounting-wise',counter:o.counter,lines:JSON.stringify({d:0,rows:[{desc:'Counter sales',unit:c.tx,qty:1}]})};
+ const rec=pays.filter(p=>!p.m.startsWith('Credit')).map((p,i)=>({_id:'posrct-'+o._id+'-'+i,posid:o._id,no:'RCT-'+o.no+'-'+(i+1),date:o.date,party,inv:no,vatx:'No',taxable:String(p.a),vat:'0',amt:String(p.a),pay:p.m==='Cash'?'Cash':p.m==='Card'?'Card':'Bank transfer',ref:'Counter '+o.no}));
+ Object.assign(o,{posted:no,paid:c.tot,sub:c.sub,discAmt:c.dsc,svcAmt:c.svc,vatAmt:c.vat,total:c.tot,medDone:stock.medUpdates.length?'1':'',cashier:o.cashier||o.waiter});
+ const led=D.ledgers.find(x=>posNorm(x.name)==='counter sales');if(led&&!['Sales Accounts','Direct Incomes'].includes(led.grp))posFail('Ledger "Counter sales" must be a sales/income ledger.');if(!led)changes.ledgers={put:[{_id:'pos-sales-ledger',name:'Counter sales',grp:'Sales Accounts',ob:'0',obt:'Cr'}]};
+ changes.invoices={put:[inv]};changes.receipts={put:rec};
+ if(o.appointmentId){const a=D.sl_appts.find(x=>x._id===o.appointmentId);changes.sl_appts={put:[{...a,status:'Done',posid:o._id,invoice:no,completedAt:posToday()+' '+posTime()}]}}
+ // Paid restaurant orders that still have unsent prepared dishes are visible to the kitchen.
+ if(o.type!=='Counter'&&ls.some(l=>l.st!=='Void'&&l.station!=='No preparation'&&+l.qty>(+l.sent||0))){o.kst='New';o.ksent=posToday()+' '+posTime();o.lines=JSON.stringify(ls.map(l=>l.st==='Void'?l:{...l,sent:+l.qty}))}changes.stockmoves={put:stock.stockmoves};changes.ph_meds={put:stock.medUpdates};
+}
+function posRefund(o,u,changes){
+ if(u.role!=='admin')posFail('Only an administrator can issue a refund.',403);
+ const orig=D.rst_orders.find(x=>String(x._id)===String(o.retOf)&&x.status==='Paid'&&!x.retOf),inv=orig&&D.invoices.find(x=>x.posid===orig._id);
+ if(!orig||!inv||orig.posRev==null)posFail('This legacy bill needs a reviewed credit note and refund voucher.');
+ if(D.rst_orders.some(x=>x.retOf===orig._id)||D.notes.some(x=>x.inv===inv.no))posFail('A refund or credit note already exists for this bill.',409);
+ const ps=posList(orig.pay),c=posCalc(orig);
+ if(c.tot<=0)posFail('This bill has no refundable payment.');
+ if(ps.some(p=>!['Cash','Card','Online / wallet'].includes(p.m))||Math.abs(posR(ps.reduce((a,p)=>a+ +p.a,0))-c.tot)>0.001)posFail('Credit-account bills need a reviewed credit note and refund voucher.');
+ const canRestock=orig.type==='Counter'&&!posList(orig.lines).some(l=>l.med),restock=o.restock===true;
+ if(restock&&!canRestock)posFail('Prepared food and medicines cannot be automatically returned to sellable stock.');
+ const ls=posList(orig.lines).filter(l=>l.st!=='Void').map(l=>({...l,qty:-Number(l.qty)}));
+ const amounts=Object.fromEntries(Object.entries(c).map(([k,v])=>[k,posR(-v)]));
+ const r={...orig,_id:o._id,no:o.no,counter:o.counter,retOf:orig._id,returnAmounts:amounts,restock,lines:JSON.stringify(ls),date:posToday(),time:posTime(),status:'Paid',cust:orig.cust,vatPct:orig.vatPct,svcPct:orig.svcPct,disc:orig.disc,discType:orig.discType,delivery:orig.delivery,pay:JSON.stringify(ps.map(p=>({m:p.m,a:posR(-Number(p.a))}))),paid:-c.tot,total:-c.tot,sub:-c.sub,vatAmt:-c.vat,discAmt:-c.dsc,svcAmt:-c.svc,posted:'CN-'+o.no,cashier:u.u,waiter:u.u,change:0,red:0,appointmentId:'',kst:'',payTime:posToday()+' '+posTime(),posRev:1};
+ posLocked(r.date);
+ const party=inv.party,cn={_id:'poscn-'+r._id,posid:r._id,no:r.posted,type:'Credit note',inv:inv.no,party,date:r.date,vatx:c.vat?'Yes':'No',amt:String(c.tx),vat:String(c.vat),tot:String(c.tot),reason:'Full counter refund of '+orig.no};
+ const pays=ps.map((p,i)=>({_id:'pospay-'+r._id+'-'+i,posid:r._id,no:'PAY-'+r.no+'-'+(i+1),date:r.date,party,inv:'',vatx:'No',taxable:String(p.a),vat:'0',amt:String(p.a),pay:p.m==='Cash'?'Cash':p.m==='Card'?'Card':'Bank transfer',ref:cn.no,note:'Refund of '+inv.no}));
+ const moves=restock?D.stockmoves.filter(m=>m.vchId===orig._id&&m.posid===orig._id&&+m.qty<0).map((m,i)=>({...m,_id:'posmv-'+r._id+'-'+i,date:r.date,qty:-Number(m.qty),type:'Sales return',ref:r.no,vchId:r._id,posid:r._id,note:'Full return of '+orig.no})):[];
+ changes.notes={put:[cn]};changes.payments={put:pays};changes.stockmoves={put:moves};return r;
+}
+function posOp(s,u,kind,data){
+ if(kind!=='put'||!Array.isArray(data)||data.length!==1)posFail('Counter bills must be saved individually; cancel open bills instead of deleting them.',403);
+ const input=data[0];if(!input||typeof input!=='object'||!(/^[A-Za-z0-9_-]{1,80}$/.test(String(input._id||''))))posFail('Invalid bill ID.');
+ const old=D.rst_orders.find(x=>String(x._id)===String(input._id)),changes={};
+ if(old&&old.status==='Paid'){
+  // Only kitchen status may change on a paid bill. No repricing, deleting or reopening.
+  if(input.status==='Paid'&&input.posRev===old.posRev&&({New:'Preparing',Preparing:'Ready',Ready:'Served'})[old.kst]===input.kst&&old.type!=='Counter'&&!old.retOf){
+   const clean={...old,kst:input.kst,kupd:posToday()+' '+posTime(),posRev:(old.posRev||0)+1};changes.rst_orders={put:[clean]};posCommit(changes,u);return posResponse(s,u,changes,clean)
+  }
+  posFail('This bill is already paid. Refresh or issue a return; paid bills cannot be changed.',409)
+ }
+ if(old&&old.status==='Cancelled')posFail('Cancelled bills cannot be changed.',409);
+ if(old&&Number(input.posRev||0)!==Number(old.posRev||0))posFail('Another terminal changed this bill. Refresh and reopen it.',409);
+ if(!old&&input.retOf){const r=posRefund({...input,no:posNo('ORD',D.rst_orders),counter:String(input.counter||'Counter 1').slice(0,80)},u,changes);changes.rst_orders={put:[r]};posCommit(changes,u);return posResponse(s,u,changes,r)}
+ const o={...input,_id:String(input._id),no:old?.no||posNo('ORD',D.rst_orders),date:old?.date||posToday(),time:old?.time||posTime(),waiter:old?.waiter||u.u,counter:String(old?.counter||input.counter||'Counter 1').trim().slice(0,80),posRev:(old?.posRev||0)+1,posted:old?.posted||'',retOf:'',returnAmounts:undefined,restock:undefined,medDone:old?.medDone||''};
+ if(!posDate(o.date)||!['Counter','Dine-in','Takeaway','Delivery','Online'].includes(o.type)||!['Open','Billed','Paid','Cancelled'].includes(o.status))posFail('Invalid order type or status.');
+ if(old&&old.type!==o.type&&u.role!=='admin')posFail('Only an administrator can change a saved order type.',403);
+ if(o.type==='Dine-in'){
+  if(!D.rst_tables.some(t=>posNorm(t.name)===posNorm(o.table)))posFail('Choose a valid table.');
+  if(D.rst_orders.some(x=>x._id!==o._id&&['Open','Billed'].includes(x.status)&&x.type==='Dine-in'&&posNorm(x.table)===posNorm(o.table)))posFail('This table already has an open bill. Reopen that bill instead.',409);
+ }
+ if(o.type==='Delivery'&&!String(o.addr||'').trim())posFail('Delivery address is required.');
+ if(o.status==='Cancelled'){
+  if(!old||u.role!=='admin'||!String(o.cancelWhy||'').trim())posFail('An administrator and cancellation reason are required.',403);
+  const inv=D.invoices.find(x=>x.posid===old._id);if(inv){if(D.receipts.some(x=>x.inv===inv.no))posFail('Bill has receipts; reconcile before cancelling.');posLocked(inv.date);changes.invoices={del:[inv._id]}}
+  const r={...old,status:'Cancelled',cancelWhy:String(o.cancelWhy).slice(0,500),posRev:o.posRev};changes.rst_orders={put:[r]};posCommit(changes,u);return posResponse(s,u,changes,r);
+ }
+ if(!['pct','amt'].includes(o.discType||'pct')||!posNum(o.disc??0,0,o.discType==='amt'?1e9:100))posFail('Invalid discount.');
+ if(+o.red){const ly=D.settings.loyalty||{},pts=Math.floor(D.rst_orders.filter(x=>x._id!==o._id&&!x.retOf&&!D.rst_orders.some(r=>r.retOf===x._id)&&posNorm(x.cust)===posNorm(o.cust)&&x.status!=='Cancelled').reduce((a,x)=>a+(x.status==='Paid'&&!x.retOf?Math.floor(posCalc(x).tot*(+ly.earn||0)):0)-(+x.red||0),0));if(!posNum(o.red,1,pts)||!String(o.cust||'').trim()||o.discType!=='amt'||!(+ly.value>0)||Math.abs(+o.disc-posR(+o.red*+ly.value))>0.001)posFail('Invalid or insufficient loyalty points.')}
+ o.taxInclusive=old?(old.taxInclusive===true||old.taxInclusive==='1'):(D.settings.posTaxInclusive===true||D.settings.posTaxInclusive==='1');o.vatPct=old?.vatPct??(o.type==='Counter'?+D.settings.vat:+posSet('rst_vat',D.settings.vat));
+ o.svcPct=o.type==='Dine-in'?(old?.svcPct??+posSet('rst_svc',0)):0;o.delivery=o.type==='Delivery'?(old?.delivery??+posSet('rst_delfee',0)):0;
+ if(!posNum(o.vatPct,0,100)||!posNum(o.svcPct,0,100)||!posNum(o.delivery))posFail('Invalid tax or charge configuration.');
+ if(old?.appointmentId&&old.appointmentId!==o.appointmentId)posFail('This bill is linked to a salon appointment.');
+ if(o.appointmentId){
+  if(!/^salon/i.test(D.settings.biz||'')||o.type!=='Counter')posFail('Appointment billing is for the salon counter.');
+  const a=D.sl_appts.find(x=>x._id===o.appointmentId);if(!a||a.posid||a.status!=='Booked')posFail('Appointment is not available for billing.',409);
+  if(D.rst_orders.some(x=>x._id!==o._id&&x.appointmentId===o.appointmentId&&x.status!=='Cancelled'))posFail('Appointment already has a bill. Open the existing bill.',409);
+  if(posNorm(o.cust)!==posNorm(a.client))posFail('Customer must match the appointment.');
+ }
+ const ls=posValidateLines(o,old,u);
+ if(o.appointmentId){const a=D.sl_appts.find(x=>x._id===o.appointmentId);if(!ls.some(l=>l.st!=='Void'&&posNorm(l.name)===posNorm(a.service)&&Number(l.qty)===1&&Math.abs(+l.price-+a.price)<0.001))posFail('Appointment service and booked price must be included exactly once.')}o.lines=JSON.stringify(ls);
+ const c=posCalc(o,ls);Object.assign(o,{sub:c.sub,discAmt:c.dsc,svcAmt:c.svc,vatAmt:c.vat,total:c.tot});
+ if(o.status==='Paid'){o.orderDate=o.date;o.date=posToday();posLocked(o.date);o.cashier=u.u;o.payTime=posToday()+' '+posTime();if(!posNum(o.change??0))posFail('Invalid cash change.');posSale(o,ls,changes)}
+ else {o.pay='[]';o.paid=0;o.change=0;o.cashier=''}
+ changes.rst_orders={put:[o]};posCommit(changes,u);return posResponse(s,u,changes,o);
+}
+function posShift(s,u,kind,data){
+ if(kind!=='put'||!Array.isArray(data)||data.length!==1)posFail('Shift closings cannot be deleted or replaced.',403);
+ const r=data[0];if(!r||!posNum(r.opening)||!posNum(r.counted))posFail('Enter non-negative opening and counted cash.');
+ const counter=String(r.counter||'Counter 1').trim().slice(0,80),closed=new Set(D.rst_shifts.flatMap(x=>posList(x.ids)).map(String));
+ const L=D.rst_orders.filter(o=>o.status==='Paid'&&!closed.has(String(o._id))&&String(o.cashier||o.waiter)===u.u&&String(o.counter||'Counter 1')===counter);
+ if(!L.length)posFail('No unclosed bills for this cashier and counter.');
+ const ids=posList(r.ids).map(String);if(ids.length!==L.length||new Set(ids).size!==L.length||L.some(x=>!ids.includes(String(x._id))))posFail('New bills arrived or the shift was already closed. Refresh and count again.',409);
+ const pm={};for(const o of L)for(const p of posList(o.pay))pm[p.m]=posR((pm[p.m]||0)+ +p.a);
+ const expected=posR(+r.opening+(pm.Cash||0)),x={_id:crypto.randomBytes(12).toString('hex'),date:posToday(),time:posTime(),user:u.u,counter,opening:+r.opening,counted:+r.counted,expected,diff:posR(+r.counted-expected),pay:JSON.stringify(pm),ids:JSON.stringify(L.map(x=>x._id))};
+ posCommit({rst_shifts:{put:[x]}},u);return send(s,200,{rows:D.rst_shifts,record:x})
+}
+
 const LC=['invoices','notes','expenses','receipts','payments','maintenance','journal'];   // records dated inside a finalised VAT period cannot be changed
 const VATL=/^(output vat|input vat)/i;
 const locked=d=>!!d&&(D.settings.vatLocks||[]).some(l=>d>=l.from&&d<=l.to);
@@ -263,7 +582,7 @@ const who=q=>{const t=q.headers['x-token'],x=T[t];if(!x||x.co!=CUR)return null;c
 let TLS=null;
 if(D.cfg.https!==false&&process.env.MEHRA_HTTPS!='0'){try{
  const names=['localhost','127.0.0.1'];const hn=os.hostname();if(/^[A-Za-z0-9.-]+$/.test(hn))names.push(hn);
- Object.values(os.networkInterfaces()).flat().filter(i=>i.family=='IPv4'&&!i.internal).forEach(i=>names.push(i.address));
+ netIfaces().filter(i=>i.family=='IPv4'&&!i.internal).forEach(i=>names.push(i.address));
  TLS=ensureCert(CERTD,names);if(TLS.made)console.log('Made a new HTTPS certificate for: '+TLS.names.join(', '))}
  catch(e){console.error('HTTPS certificate could not be made ('+e.message+').\nFor safety MEHRA will NOT start without HTTPS (passwords would travel unencrypted).\nFix the problem above. Only if you accept the risk, set MEHRA_HTTPS=0 to run without HTTPS.');process.exit(1)}}
 const SCHEME=TLS?'https':'http';
@@ -298,7 +617,7 @@ const handler=async(q,s)=>{
  if(q.method!='POST')return send(s,405,{err:'Method not allowed'});
  selCo(q);CURIP=clientIp(q);
  if(q.url!='/api/login'&&!who(q)){s.setHeader('connection','close');return send(s,401,{err:'Please sign in'})}   // nobody can make the server read a large upload without signing in first
- const LIM={'/api/login':16384,'/api/op':6e7,'/api/ai-entry':6e7,'/api/pdf':8e6,'/api/brand/logo':5e6,'/api/brand/icon':4e6};
+ const LIM={'/api/login':16384,'/api/op':6e7,'/api/restore':6e7,'/api/ai-entry':6e7,'/api/pdf':8e6,'/api/brand/logo':5e6,'/api/brand/icon':4e6};
  let b;try{b=await body(q,LIM[q.url]||2e6)}catch(e){s.setHeader('connection','close');return send(s,{413:413,408:408}[e.code]||400,{err:e.code==413?'The request is too large':'Bad request'})}
  selCo(q);CURIP=clientIp(q);
  if(q.url=='/api/login'){
@@ -322,6 +641,8 @@ const handler=async(q,s)=>{
  const adm=u.role=='admin';
  if(u.must&&!['/api/db','/api/account','/api/logout','/api/ping'].includes(q.url))return send(s,403,{err:'Please choose a new password first'});
  if(q.url=='/api/ping')return send(s,200,{});
+ if(!adm&&(/^\/api\/sys\//.test(q.url)||['/api/config','/api/user','/api/users','/api/audit','/api/activity','/api/brand/logo','/api/brand/icon','/api/restore'].includes(q.url)))return send(s,403,{err:'Admin only'});
+ if(posStaff(adm)&&['/api/ai','/api/ai-entry','/api/ai-setup'].includes(q.url))return send(s,403,{err:'AI and accounting analysis are administrator only.'});
  if(q.url=='/api/companies'){
   if(b.a=='list')return send(s,200,{cur:CUR,list:COS.map(c=>({id:c.id,name:coName(c)}))});
   if(b.a=='delete'){if(!adm)return send(s,403,{err:'Admin only'});const id=String(b.id||''),c=COS.find(x=>x.id==id);
@@ -348,8 +669,8 @@ const handler=async(q,s)=>{
    FACE[key]=L.concat({id:String(r.id),pub:String(r.pub),alg:+r.alg,at:new Date().toISOString()});saveFace();AL(u.u,'face lock added','');return send(s,200,{n:FACE[key].length})}
   if(b.a=='del'){if(PWCHK(s,u,b.cur))return;delete FACE[key];saveFace();AL(u.u,'face lock removed','');return send(s,200,{n:0})}
   return send(s,400,{err:'Bad request'})}
- if(q.url=='/api/db'){const o={me:{u:u.u,role:u.role,must:!!u.must,idleMin:D.cfg.idleMin,minPw:MINPW()}};COLS.forEach(c=>o[c]=ADMC.includes(c)&&!adm?[]:rows(c,adm));const{openCash,fixed,capital,auditlog,wps,wpsRows,lab,settlements,leaves,ct,ctAssets,...pub}=D.settings;   // money, salary and history: admin only
-   o.settings=adm?D.settings:pub;return send(s,200,o)}
+ if(q.url=='/api/db'){const o={me:{u:u.u,role:u.role,must:!!u.must,idleMin:D.cfg.idleMin,minPw:MINPW()}};COLS.forEach(c=>o[c]=ADMC.includes(c)&&!adm?[]:posRows(c,adm));const{openCash,fixed,capital,auditlog,wps,wpsRows,lab,settlements,leaves,ct,ctAssets,...pub}=D.settings;   // money, salary and history: admin only
+   o.settings=adm?D.settings:posStaff(adm)?posPublicSettings():pub;return send(s,200,o)}
  if(q.url=='/api/account'){const{cur,nu,np}=b,me=q.headers['x-token'];       // any signed-in user: change own username and/or password
   if(PWCHK(s,u,cur))return;
   const name=String(nu||'').trim()||u.u;
@@ -362,16 +683,75 @@ const handler=async(q,s)=>{
  if(q.url=='/api/pdf'){if(typeof b.html!='string'||!b.html||b.html.length>8e6)return send(s,400,{err:'Nothing to make a PDF from'});
   if(PDFN>=2)return send(s,503,{err:'The PDF maker is busy. Please try again in a moment.'});PDFN++;
   try{const d=await toPdf(b.html);s.writeHead(200,{'content-type':'application/pdf','cache-control':'no-store','x-content-type-options':'nosniff'});return s.end(d)}catch(e){console.error('PDF error:',e.message);return send(s,500,{err:e.message})}finally{PDFN--}}
+ if(q.url=='/api/counter-purchase'){try{return counterPurchase(s,u,b)}catch(e){if(e.posStatus)return send(s,e.posStatus,{err:e.message});throw e}}
+ if(q.url=='/api/package-redeem'){
+  try{
+   if(!/^salon/i.test(D.settings.biz||''))posFail('Package redemption is available for salon companies.');
+   const a=D.sl_appts.find(x=>x._id===b.appointmentId),pkg=D.sl_pkgs.find(x=>x._id===b.packageId);
+   if(!a||!pkg||posNorm(a.client)!==posNorm(pkg.client))posFail('Select a booked appointment and package for the same client.');
+   if(a.packageId===pkg._id&&a.status==='Done')return send(s,200,{appointment:a,package:pkg,already:true});
+   if(a.posid||a.status!=='Booked'||D.rst_orders.some(x=>x.appointmentId===a._id&&x.status!=='Cancelled'))posFail('Appointment is already completed or linked to a bill.',409);
+   if(!posDate(pkg.exp)||pkg.exp<posToday()||!posNum(pkg.sessions,1)||!posNum(pkg.used||0,0,+pkg.sessions)||+pkg.used>=+pkg.sessions)posFail('Package is expired or has no sessions remaining.');
+   const history=posList(pkg.redemptions),r={...pkg,used:(+pkg.used||0)+1,redemptions:JSON.stringify([...history,{appointmentId:a._id,date:posToday(),cashier:u.u,service:a.service}])},appt={...a,status:'Done',packageId:pkg._id,completedAt:posToday()+' '+posTime()};
+   posCommit({sl_pkgs:{put:[r]},sl_appts:{put:[appt]}},u);return send(s,200,{appointment:appt,package:r});
+  }catch(e){if(e.posStatus)return send(s,e.posStatus,{err:e.message});throw e}
+ }
+ if(q.url=='/api/restore'){
+  if(!adm)return send(s,403,{err:'Admin only'});if(PWCHK(s,u,b.password))return;
+  const B=b.backup;if(!B||!B.settings||typeof B.settings!=='object'||Array.isArray(B.settings))return send(s,400,{err:'Backup settings are missing.'});
+  const staged={};for(const c of COLS){if(!Object.hasOwn(B,c)){if(D[c].length)return send(s,400,{err:'Backup is missing '+c+'. To prevent data loss, nothing was restored.'});staged[c]=[];continue}
+   if(!Array.isArray(B[c]))return send(s,400,{err:'Invalid collection: '+c});const ids=new Set();staged[c]=[];
+   for(const r of B[c]){if(!r||typeof r!=='object'||Array.isArray(r))return send(s,400,{err:'Invalid backup row in '+c});const id=String(r._id??crypto.randomBytes(12).toString('hex'));if(!id.trim()||id.length>100||ids.has(id))return send(s,400,{err:'Duplicate or invalid ID in '+c});ids.add(id);staged[c].push({...r,_id:id})}
+  }
+  const st={...B.settings};delete st.auditlog;st.auditlog=D.settings.auditlog||[];
+  const backupName=bk(true);POS_AUDIT_STRICT=true;
+  try{tx(()=>{for(const c of COLS){db.exec('DELETE FROM "'+c+'"');dbPut(c,staged[c])}putMeta(db,{...D,settings:st});AUD(u.u,'RESTORED company data','Pre-restore backup: '+backupName,'settings','restore',null,{counts:Object.fromEntries(COLS.map(c=>[c,staged[c].length]))})})}catch(e){resetAudit();throw e}finally{POS_AUDIT_STRICT=false}
+  COLS.forEach(c=>D[c]=staged[c]);D.settings=st;Object.keys(T).forEach(t=>{if(T[t].co===CUR&&t!==q.headers['x-token'])delete T[t]});soon();return send(s,200,{backup:backupName});
+ }
  if(q.url=='/api/op'){soon();const{col,kind,data}=b;
   if(col=='settings'&&kind=='auditadd'){                        // any signed-in user adds to the change history; the name comes from the sign-in
    const t=x=>String(x==null?'':x).slice(0,200),add=(Array.isArray(data)?data:[]).slice(0,500).filter(e=>e&&typeof e=='object').map(e=>({t:new Date().toISOString(),u:u.u,c:t(e.c),a:t(e.a),n:t(e.n),ch:(Array.isArray(e.ch)?e.ch:[]).slice(0,12).map(t)}));
    D.settings.auditlog=(D.settings.auditlog||[]).concat(add).slice(-1000);save();return send(s,200,adm?{log:D.settings.auditlog}:{})}
   if(col=='settings'){if(!adm)return send(s,403,{err:'Admin only'});if(!data||typeof data!='object'||Array.isArray(data))return send(s,400,{err:'Bad request'});data.auditlog=D.settings.auditlog||data.auditlog;AL(u.u,'settings changed',diff(D.settings,data));D.settings=data;save();return send(s,200,{rows:D.settings})}
+  if(col==='rst_orders'||col==='rst_shifts'){try{return col==='rst_orders'?posOp(s,u,kind,data):posShift(s,u,kind,data)}catch(e){if(e.posStatus)return send(s,e.posStatus,{err:e.message});throw e}}
+  if(col==='sl_appts'&&Array.isArray(data)){
+   const linked=r=>r&&(r.posid||r.packageId||D.rst_orders.some(x=>x.appointmentId===r._id&&x.status!=='Cancelled'));
+   if((kind==='replace'&&D.sl_appts.some(linked))||(kind==='del'&&D.sl_appts.some(r=>linked(r)&&data.includes(r._id))))return send(s,403,{err:'An appointment linked to a bill or package cannot be deleted.'});
+   if(kind==='put')for(const r of data){const old=D.sl_appts.find(x=>String(x._id)===String(r?._id));if(linked(old)||r?.posid||r?.packageId)return send(s,403,{err:'An appointment linked to a bill or package cannot be edited directly.'})}
+  }
+  if(col==='sl_pkgs'&&Array.isArray(data)){
+   if((kind==='replace'&&D.sl_pkgs.some(r=>posList(r.redemptions).length))||(kind==='del'&&D.sl_pkgs.some(r=>posList(r.redemptions).length&&data.includes(r._id))))return send(s,403,{err:'Packages with redemptions cannot be deleted.'});
+   if(kind==='put')for(const r of data){const old=D.sl_pkgs.find(x=>x._id===r?._id);if(old&&posList(old.redemptions).length){if(+r.used<+old.used||posNorm(r.client)!==posNorm(old.client))return send(s,403,{err:'Cannot erase redeemed sessions or change the package customer.'});r.redemptions=old.redemptions}else if(r?.redemptions)return send(s,403,{err:'Use Redeem session for a package.'})}
+  }
+  if(!adm&&POS_BIZ.test(String(D.settings.biz||''))&&(!['rst_resv','sl_appts'].includes(col)||kind!=='put'))return send(s,403,{err:'Counter staff may only operate counter bills, shifts and bookings.'});
+  // Stock and financial lines posted by the counter purchase are immutable; ordinary payment status may change.
+  if(['invoices','stockmoves'].includes(col)&&Array.isArray(data)){
+   const managed=r=>r&&r.counterPurchaseId;
+   if(kind==='replace'&&D[col].some(managed))return send(s,403,{err:'Posted counter purchases cannot be replaced.'});
+   if(kind==='del'&&D[col].some(r=>managed(r)&&data.some(id=>String(id)===String(r._id))))return send(s,403,{err:'Posted counter purchases cannot be deleted directly. Record a reviewed purchase correction and stock adjustment.'});
+   if(kind==='put')for(const r of data){const old=D[col].find(x=>String(x._id)===String(r?._id));if(managed(r)||managed(old)){
+    if(col!=='invoices'||!managed(old)||Object.keys({...old,...r}).some(k=>!['status','pd'].includes(k)&&JSON.stringify(old[k])!==JSON.stringify(r[k])))return send(s,403,{err:'Posted counter purchase lines are protected. Use a reviewed purchase correction and stock adjustment.'});
+   }}
+  }
+  // Linked accounting and stock are maintained by the counter transaction. Allow only status updates on invoices.
+  if(['invoices','receipts','payments','notes','stockmoves'].includes(col)&&Array.isArray(data)){
+   const managed=r=>r&&(r.posid||r.vchCol==='rst_orders');
+   if(kind==='replace'&&D[col].some(managed))return send(s,403,{err:'Counter-linked records cannot be replaced.'});
+   if(kind==='del'&&D[col].some(r=>managed(r)&&data.some(id=>String(id)===String(r._id))))return send(s,403,{err:'Counter-linked records cannot be deleted; use a return.'});
+   if(kind==='put')for(const r of data){const old=D[col].find(x=>String(x._id)===String(r?._id));if(managed(r)||managed(old)){
+    if(col!=='invoices'||!old||!managed(old)||Object.keys({...old,...r}).some(k=>!['status','pd'].includes(k)&&JSON.stringify(old[k])!==JSON.stringify(r[k])))return send(s,403,{err:'Counter-linked records cannot be edited directly.'});
+    if(old.status!==r.status){const paid=posR(D.receipts.filter(x=>x.inv===old.no&&!x.void).reduce((a,x)=>a+(+x.amt||0),0));const total=posR(+old.amt+(+old.vat||0)+D.notes.filter(x=>x.inv===old.no).reduce((a,x)=>a+(String(x.type).startsWith('Credit')?-1:1)*(+x.amt+(+x.vat||0)),0));const status=paid>=total-0.001?'Paid':paid>0?'Partially paid':'Unpaid';if(r.status!==status)return send(s,400,{err:'Invoice status must match the posted receipts and notes.'})}
+   }}
+  }
   if(!COLS.includes(col)||(ADMC.includes(col)&&!adm)||!Array.isArray(data))return send(s,403,{err:'Not allowed'});
   if(kind!='del'&&!data.every(r=>r&&typeof r=='object'&&!Array.isArray(r)&&(r._id==null||(typeof r._id=='string'&&r._id.length<=100)||Number.isFinite(r._id))))return send(s,400,{err:'Bad request'});
   if(kind=='del'&&!data.every(x=>typeof x=='string'||Number.isFinite(x)))return send(s,400,{err:'Bad request'});
   // Validate complete batches before changing any records or audit history.
   if(!['put','replace','del'].includes(kind)||(kind==='replace'&&!adm))return send(s,403,{err:'Not allowed'});
+  if(!adm&&col==='invoices'){   // staff may view sales bills but not change or delete them
+   const sale=id=>D.invoices.some(x=>String(x._id)===String(id)&&String(x.type||'').startsWith('Sales'));
+   if(data.some(r=>sale(kind==='del'?r:r&&r._id)))return send(s,403,{err:'Only an admin can change or delete a sales bill.'});
+  }
   if(kind!=='del'){
    const ids=new Set(), documents=new Map();
    const key=r=>String(r.no??'').trim().toLowerCase();
@@ -501,7 +881,7 @@ const handler=async(q,s)=>{
    return send(s,200,{cfg:D.cfg,restart:portChanged})}
   return send(s,200,{cfg:D.cfg})}
  if(q.url=='/api/sys/info'){
-  const urls=[];Object.values(os.networkInterfaces()).flat().filter(i=>i.family=='IPv4'&&!i.internal).forEach(i=>urls.push(SCHEME+'://'+i.address+':'+PORT));
+  const urls=[];netIfaces().filter(i=>i.family=='IPv4'&&!i.internal).forEach(i=>urls.push(SCHEME+'://'+i.address+':'+PORT));
   EXTRA_HOSTS.filter(h=>/^[a-z0-9.-]+\.ts\.net$/.test(h)).forEach(h=>urls.unshift('https://'+h));   // public Tailscale Funnel link from allowed-hosts.txt
   let dsize=0,bks=[];try{db.exec('PRAGMA wal_checkpoint(PASSIVE)');dsize=fs.statSync(DBF).size}catch(e){}
   try{bks=fs.readdirSync(BKD).filter(x=>BKRE.test(x)).map(x=>{const t=fs.statSync(path.join(BKD,x));return{name:x,size:t.size,time:t.mtimeMs}}).sort((a,b)=>b.time-a.time)}catch(e){}
@@ -523,7 +903,7 @@ const handler=async(q,s)=>{
    const H=new DatabaseSync(path.join(BKD,n),{readOnly:true});try{const o={};COLS.forEach(c=>o[c]=H.prepare('SELECT data FROM "'+c+'" ORDER BY rowid').all().map(r=>JSON.parse(r.data)));const g=k=>{const r=H.prepare('SELECT v FROM kv WHERE k=?').get(k);return r?JSON.parse(r.v):{}};o.settings=g('settings');o.cfg=g('cfg');o.users=H.prepare('SELECT u,s,h,role,must FROM users').all().map(x=>({...x,must:!!x.must}));return send(s,200,{name:n.replace(/\.db$/,'.json'),text:JSON.stringify(o)})}finally{H.close()}}
   return send(s,400,{err:'Nothing to do'})}
  if(q.url=='/api/sys/update'){if(!adm)return send(s,403,{err:'Admin only'});
-  try{const{update}=require('./updater');if(b.install){if(!SUP)throw Error('Start the program with its Start file first');bk(true)}
+  try{const publicPath=path.join(DIR,'update-key.pem');if(fs.existsSync(publicPath)){const fp=crypto.createHash('sha256').update(crypto.createPublicKey(fs.readFileSync(publicPath)).export({format:'der',type:'spki'})).digest('hex');if(fp==='70fd27f5e0bee884e6b6722b714cbda372aaf3b1c528d4ab59d48b363359c9df')throw Error('Online update is paused: replace the old signing key with a newly generated key kept private by the owner. Use the manual upgrade until then.')}const{update}=require('./updater');if(b.install){if(!SUP)throw Error('Start the program with its Start file first');bk(true)}
    const r=await update('mehra',!!b.install);send(s,200,r);if(r.done){AL(u.u,'software updated',r.current);save();setTimeout(()=>process.exit(77),600)}}
   catch(e){send(s,400,{err:e.message})}return}
  if(q.url=='/api/sys/restart'){
@@ -541,7 +921,7 @@ const handler=async(q,s)=>{
  send(s,404,{err:'Not found'});
  }catch(e){console.error(e);send(s,500,{err:'Server error'})}
 };
-const onUp=()=>{if(!TLS)console.log('\n*** WARNING: HTTPS is OFF. Passwords and accounting data travel unencrypted on your network. ***');if(LANONLY)console.log('Only computers on your own network can connect (internet addresses are refused).');const L=Object.values(os.networkInterfaces()).flat().filter(i=>i.family=='IPv4'&&!i.internal);
+const onUp=()=>{if(!TLS)console.log('\n*** WARNING: HTTPS is OFF. Passwords and accounting data travel unencrypted on your network. ***');if(LANONLY)console.log('Only computers on your own network can connect (internet addresses are refused).');const L=netIfaces().filter(i=>i.family=='IPv4'&&!i.internal);
  console.log('\nMEHRA Accounting Software is running ('+SCHEME.toUpperCase()+', data in SQLite). Open one of these in a browser:');console.log('  This computer:  '+SCHEME+'://localhost:'+PORT);
  L.forEach(i=>console.log('  Other computers: '+SCHEME+'://'+i.address+':'+PORT));
  if(TLS)console.log('\nThe browser warns "not secure" until the certificate is trusted: run Trust-Certificate.bat (see certs\\mehra-cert.cer).');
@@ -552,5 +932,5 @@ if(TLS){
  const rd=http.createServer({maxHeaderSize:16384},(q,s)=>{let h=String(q.headers.host||'').replace(/:\d+$/,'');if(!/^[A-Za-z0-9.-]+$/.test(h))h='localhost';s.writeHead(308,{location:'https://'+h+':'+PORT+q.url});s.end()});
  // one port for both: a browser that asks for http:// is sent to https:// automatically
  const NS=net.createServer(sock=>{sock.setTimeout(30000,()=>sock.destroy());sock.on('error',()=>{});
-  sock.once('data',b=>{sock.setTimeout(0);sock.pause();sock.unshift(b);(b[0]==0x16?hs:rd).emit('connection',sock);process.nextTick(()=>sock.resume())})});NS.maxConnections=800;NS.on('error',onErr).listen(PORT,process.env.MEHRA_QA_LOOPBACK==='1'?'127.0.0.1':'0.0.0.0',onUp)
-}else http.createServer({maxHeaderSize:16384},handler).on('error',onErr).listen(PORT,process.env.MEHRA_QA_LOOPBACK==='1'?'127.0.0.1':'0.0.0.0',onUp);
+  sock.once('data',b=>{sock.setTimeout(0);sock.pause();sock.unshift(b);(b[0]==0x16?hs:rd).emit('connection',sock);process.nextTick(()=>sock.resume())})});NS.maxConnections=800;NS.on('error',onErr).listen(PORT,(process.env.MEHRA_QA_LOOPBACK==='1'||fs.existsSync(path.join(DIR,'DEMO-ONLY.flag')))?'127.0.0.1':'0.0.0.0',onUp)
+}else http.createServer({maxHeaderSize:16384},handler).on('error',onErr).listen(PORT,(process.env.MEHRA_QA_LOOPBACK==='1'||fs.existsSync(path.join(DIR,'DEMO-ONLY.flag')))?'127.0.0.1':'0.0.0.0',onUp);
