@@ -1,9 +1,9 @@
 {
  "app": "mehra",
- "version": "4.1",
- "notes": "upgraded",
+ "version": "4.2",
+ "notes": "expense in purchase and sales vochers",
  "files": {
-  "MEHRA-Accounting.html": "c264b2ae153a3b4270796c8d431ca39f2921cf9e7ea47994a357e2a63ddb8886",
-  "server.js": "eecfa8407368b2cfacdd8d41893b4db7543f414b85d3f4d47de2544937a92cfc"
+  "MEHRA-Accounting.html": "d80df81f0771a9bb6f874361d74e928fd1373df6312197ed40d2cc8e5d7e16f1",
+  "server.js": "81d9b7f8f1b3fd11e43394bc6f1c14d8bced8d8abd7ba4d2286380584dc50e2c"
  }
 }

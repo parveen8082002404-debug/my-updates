@@ -284,7 +284,7 @@ const WAok=(q,r,type,chal,cred)=>{try{
  const pk=crypto.createPublicKey({key:Buffer.from(cred.pub,'base64url'),format:'der',type:'spki'}),data=Buffer.concat([ad,crypto.createHash('sha256').update(cd).digest()]);
  return crypto.verify('sha256',data,cred.alg==-7?{key:pk,dsaEncoding:'der'}:pk,Buffer.from(String(r.sig||''),'base64url'))}catch(e){return false}};
 // Counter transactions: authoritative validation, numbering, inventory, posting and audit in one DB transaction.
-const POS_BIZ=/^(restaurant|supermarket|clinic|pharma|salon|laundry|tailor|workshop|trading)/i;
+const POS_BIZ=/^(restaurant|supermarket|clinic|pharma|salon|laundry|tailor|workshop|trading|mobile|garments|hardware|jewellery|bakery|stationery|furniture|optical)/i;
 const posNorm=v=>String(v??'').trim().toLowerCase();
 const posR=v=>Math.round((v+Number.EPSILON)*100)/100;
 const posQ=v=>Math.round(v*1e6)/1e6;
@@ -366,7 +366,6 @@ function counterPurchase(s,u,b){
   const old=byName[0]||byCode[0];
   if(old?.kind==='Service')posFail('Service items cannot receive stock. Use an accounting-wise purchase bill.');
   if(old?.barcode&&barcode&&posNorm(old.barcode)!==posNorm(barcode))posFail('Barcode differs from the existing item master: '+name+'. Correct the barcode in Stock items first.');
-  if(old?.batch==='Yes'&&!batch)posFail('Batch number is required for '+name);
   const unitNet=posQ(unitGross/(1+rate/100)),lineGross=posR(qty*unitGross),lineNet=posR(lineGross/(1+rate/100)),lineVat=posR(lineGross-lineNet);
   const r=old?{...old}:{_id:'qpit-'+crypto.randomBytes(12).toString('hex'),item:name,kind:'Goods',qty:0,min:0,godown:dg,cost:0,price:0};
   if(barcode)r.barcode=barcode;if(batch)r.batch='Yes';r.cost=unitNet;r.sup=party;r.purchaseInclVat=unitGross;r.purchaseVatRate=rate;

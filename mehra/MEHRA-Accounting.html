@@ -1441,8 +1441,8 @@ function rs(f){const file=f.files&&f.files[0];if(!file)return;const r=new FileRe
   ['Settings',[['set','Configuration','Alt+S'],['helpx','Help & support'],['aihelp','Turn on AI'],['@acct','My account'],['@help','Shortcuts'],['@out','Sign out']]]
  ];
  const ADM=['hc_chk','tc_day','reg','fac_setup','fac_rep','rst_rep','rst_day','rst_setup','cashflow','bankstatements','budgets','costcentres','quotations','recurring','vatret','vatled','collect','einv','audit','aiana','payroll','wps','cheques','receipts','payments','journal','ledgers','bs','tb','daybook','brs','bank','chqprint','dslip','padv','feat','rep','set'];
- const counterEnabled=()=>/^(restaurant|supermarket|clinic|pharma|salon|laundry|tailor|workshop|trading)/i.test(String((DB.settings||{}).biz||'').trim());
- const vis=(items,adm)=>items.filter(([k])=>(adm||!ADM.includes(k))&&(!/^tc_/.test(k)||counterEnabled())&&(!['tc_ctr','tc_off'].includes(k)||adm)&&(!/^fac_/.test(k)||bizOf()=='factory')&&(!/^rst_/.test(k)||bizOf()=='restaurant')&&(k!='tc_rest'||bizOf()=='restaurant')&&k!='invoices'&&k!='rst_pos'&&k!='rst_day'&&k!='bz_dash'&&!(k=='jobs'&&/^(restaurant|supermarket|tailor|salon|workshop|laundry|clinic|school|rental)/i.test(DB.settings.biz||''))&&(k!='tc_shop'||bizOf()!='restaurant')&&(k!='brs'||FT('banking'))&&((k!='@acct'&&k!='@out')||SRV)).map(it=>it[0]=='tc_shop'?[it[0],tcName(),...it.slice(2)]:it);
+ const counterEnabled=()=>/^(restaurant|supermarket|clinic|pharma|salon|laundry|tailor|workshop|trading|mobile|garments|hardware|jewellery|bakery|stationery|furniture|optical)/i.test(String((DB.settings||{}).biz||'').trim());
+ const vis=(items,adm)=>items.filter(([k])=>(adm||!ADM.includes(k))&&(!/^tc_/.test(k)||counterEnabled())&&(!['tc_ctr','tc_off'].includes(k)||adm)&&(!/^fac_/.test(k)||bizOf()=='factory')&&(!/^rst_/.test(k)||bizOf()=='restaurant')&&(k!='tc_rest'||bizOf()=='restaurant')&&k!='invoices'&&k!='rst_pos'&&k!='rst_day'&&k!='bz_dash'&&!(k=='jobs'&&/^(restaurant|supermarket|tailor|salon|workshop|laundry|clinic|school|rental|mobile|garments|hardware|jewellery|bakery|stationery|furniture|optical)/i.test(DB.settings.biz||''))&&(k!='tc_shop'||bizOf()!='restaurant')&&(k!='brs'||FT('banking'))&&((k!='@acct'&&k!='@out')||SRV)).map(it=>it[0]=='tc_shop'?[it[0],tcName(),...it.slice(2)]:it);
  const ACT={'@acct':'acct()','@help':'hkHelp()','@out':'logout()'};
  const NO=window.NAVOPEN={};
  const openOnly=g=>GROUPS.forEach(([n])=>{NO[n]=n==g});
@@ -1918,13 +1918,13 @@ function rs(f){const file=f.files&&f.files[0];if(!file)return;const r=new FileRe
   const own=r._id,iu=l=>{const x=EK.item(l.desc);return x&&x.unit?' '+E(x.unit):''};
   const stkHtml=j=>{const l=st.rows[j],iv=EK.item(l.desc);if(!iv||iv.kind=='Service')return '';const G=EK.godowns();if(!l.gd)l.gd=iv.godown||EK.defGd();
    let h=`<select data-k="gd" data-j="${j}" style="width:100%;max-width:100%;box-sizing:border-box">${(G.includes(l.gd)?G:G.concat([l.gd])).map(x=>`<option ${x==l.gd?'selected':''}>${E(x)}</option>`).join('')}</select>`;
-   if(iv.batch=='Yes'){h+=`<input data-k="bt" data-j="${j}" value="${E(l.bt??'')}" placeholder="Batch no." list="ilBt${j}" autocomplete="off" style="width:100%;box-sizing:border-box">`;
+   if(window.EKLOT(iv)){h+=`<input data-k="bt" data-j="${j}" value="${E(l.bt??'')}" placeholder="Batch no." list="ilBt${j}" autocomplete="off" style="width:100%;box-sizing:border-box">`;
     if(bill())h+=`<div style="display:flex;gap:2px"><input type="date" data-k="mf" data-j="${j}" value="${E(l.mf??'')}" title="Manufacturing date" style="width:50%"><input type="date" data-k="ex" data-j="${j}" value="${E(l.ex??'')}" title="Expiry date" style="width:50%"></div>`;
     else h+=`<datalist id="ilBt${j}">${EK.batches(iv.item,l.gd,own).map(b=>`<option value="${E(b.batch)}">${E((b.exp?'exp '+b.exp+', ':'')+'stock '+b.qty)}</option>`).join('')}</datalist>`}
-   if(!bill())h+=`<small class="m" style="display:block;white-space:normal">In stock: ${EK.stockAt(iv.item,l.gd,iv.batch=='Yes'?l.bt:'',own)}${iu(l)}</small>`;return h};
+   if(!bill())h+=`<small class="m" style="display:block;white-space:normal">In stock: ${EK.stockAt(iv.item,l.gd,window.EKLOT(iv)?l.bt:'',own)}${iu(l)}</small>`;return h};
   const bindK=root=>root.querySelectorAll('[data-k]').forEach(e=>{
    e.addEventListener('input',()=>{const l=st.rows[+e.dataset.j];l[e.dataset.k]=e.value;if(['unit','qty','abs'].includes(e.dataset.k))delete l.tot;sync()});
-   e.addEventListener('change',()=>{const j=+e.dataset.j,k=e.dataset.k;if(k=='gd'){st.rows[j].bt='';stk(j)}else if(k=='bt'){const c=box.querySelector('[data-s="'+j+'"] small'),l=st.rows[j],iv=EK.item(l.desc);if(c&&iv)c.textContent='In stock: '+EK.stockAt(iv.item,l.gd,iv.batch=='Yes'?l.bt:'',own)+iu(l)}})});
+   e.addEventListener('change',()=>{const j=+e.dataset.j,k=e.dataset.k;if(k=='gd'){st.rows[j].bt='';stk(j)}else if(k=='bt'){const c=box.querySelector('[data-s="'+j+'"] small'),l=st.rows[j],iv=EK.item(l.desc);if(c&&iv)c.textContent='In stock: '+EK.stockAt(iv.item,l.gd,window.EKLOT(iv)?l.bt:'',own)+iu(l)}})});
   const stk=j=>{const c=box.querySelector('[data-s="'+j+'"]');if(c){c.innerHTML=stkHtml(j);bindK(c)}};
   const draw=()=>{box.innerHTML=`<b>Invoice lines</b> <small>${bizSvc()?`Total = unit price x qty, less absent days x unit price / <input type="number" id="ilDm" value="${Dn()}" style="width:56px"> days in the month`:`Total = unit price x qty<input type="hidden" id="ilDm" value="${Dn()}">`}</small>
    <table style="width:100%;border-collapse:collapse;margin-top:4px"><tr style="text-align:left"><th>Description</th><th style="width:13%">Unit price</th>${bizSvc()?'<th style="width:9%">Absent days</th>':''}<th style="width:8%">Qty</th><th style="width:21%">Godown / batch</th><th style="width:14%;text-align:right">Total</th><th style="width:30px"></th></tr>
@@ -1980,7 +1980,8 @@ function rs(f){const file=f.files&&f.files[0];if(!file)return;const r=new FileRe
  window.PAD={pa_g_x:0,pa_g_y:0};PAB.forEach(b=>{PAD['pa_'+b[0]+'_x']=0;PAD['pa_'+b[0]+'_y']=0;PAD['pa_'+b[0]+'_z']=100;if(b[2])PAD['pa_'+b[0]+'_a']=PAAL[b[0]];if(PALG.includes(b[0]))PAD['pa_'+b[0]+'_l']=100});
  window.clientHtml=function(r,reg,ov){
   const s=DB.settings,c=cli(r.party)||{},L=pl(r.lines),D=L.d||mdays(String(r.date||today()).slice(0,7)),rate=vpI(r);ov=ov||s;
-  const rows=L.rows.length?L.rows.map(l=>({d:l.desc,u:S(l.unit),a:S(l.abs),q:S(l.qty),t:lt(l,D)})):[{d:r.desc,u:S(r.gross)||S(r.amt),a:S(r.absd),q:1,t:S(r.amt)}];
+  const rows=L.rows.length?L.rows.map(l=>({d:l.desc,u:S(l.unit),a:S(l.abs),q:S(l.qty),t:lt(l,D)})):[{d:r.desc,u:S(r.gross)||S(r.amt)-MBP.xsum(r),a:S(r.absd),q:1,t:S(r.amt)-MBP.xsum(r)}];
+  MBP.xrows(r).forEach(c=>rows.push({d:c.n,u:+c.a,a:0,q:1,t:+c.a}));
   const sub=S(r.amt),vat=(r.vatx!='No'&&r.vat!==undefined&&r.vat!==null&&r.vat!=='')?S(r.vat):Math.round(sub*rate+1e-7)/100,tot=R2(sub+vat),tr=String(s.trn||'').replace(/\D/g,'');
   const rep=r.rep||c.rep,mob=r.mob||c.mob,em=r.email||c.email,site=r.site||c.site,tn=r.trn||c.trn,ad=r.addr||c.addr;
   const nm=String(s.co||'Your Company Name'),AD=s.addr1||'',EM=s.email||'';
@@ -2194,8 +2195,8 @@ ${s.bank?`<div data-pa="bk" class="bk" style="${rl('bk','margin:9mm 0 0 14.6mm;f
    +sec('Identity')+`<div class="fg">${fld('co','Company name')}${fld('coFoot','Legal name (printed in document footers)')}${fld('lic','Trade licence no.')}${fld('licExp','Trade licence expiry',{type:'date'})}${fld('trn',window.MCT?MCT.lbl():'VAT TRN (15 digits)',{chg:1,hint:'Printed on tax invoices. Only a VAT-registered business may charge VAT.'})}</div>`
    +sec('Contact')+`<div class="fg">${fld('phone','Phone (invoice header)')}${fld('phone2','Phone (document footer)')}${fld('email','Email')}${fld('web','Website')}${fld('pobox','P.O. Box')}</div>`
    +sec('Address')+`<div class="fg">${fld('addr','Address (vouchers, receipts)',{full:1})}${fld('addr1','Full address (tax invoices, dashboard footer)',{full:1})}</div>`
-   +sec('Business type')+`<div class="fg"><label class="full">Type of business<select data-k="biz" onchange="cfgIn(this);cfgSave()">${['General (all businesses)','Services (contracts, jobs, absent days)','Supermarket / Retail','Trading / Wholesale','Factory / Manufacturing','Restaurant / Cafe','Tailor / Boutique','Salon / Spa','Workshop / Garage','Laundry / Dry cleaning','Clinic / Pharmacy','Rental / Real estate','Contracting / Projects','School / Training centre'].map(x=>`<option ${String(val('biz')||'General (all businesses)')==x?'selected':''}>${x}</option>`).join('')}</select><span class="hint">General, Retail, Trading and Factory are plain accounting: customers, suppliers, stock items, barcodes, batches, godowns, stock journals, VAT and reports. Factory adds production orders, BOM, costing and machines; Restaurant adds POS orders, tables, kitchen display, menu and recipes. Choose Services only if you invoice monthly contracts with staff, jobs and absent-day deductions. Your data is never deleted.</span></label></div>`
-   +sec('Products & services')+`<div class="fg">${fld('services','Products / services shown on the dashboard banner',{full:1,hint:'Separate with commas. Leave empty to show nothing.'})}${fld('svcPrint','Products / services line printed on invoices',{full:1,hint:'Printed after “We Provide:”. Leave empty to print nothing.'})}</div>`,
+   +sec('Business type')+`<div class="fg"><label class="full">Type of business<select data-k="biz" onchange="cfgIn(this);cfgSave()">${['General (all businesses)','Services (contracts, jobs, absent days)','Supermarket / Retail','Trading / Wholesale','Factory / Manufacturing','Restaurant / Cafe','Tailor / Boutique','Salon / Spa','Workshop / Garage','Laundry / Dry cleaning','Clinic / Pharmacy','Rental / Real estate','Contracting / Projects','School / Training centre','Mobile / Electronics','Garments / Footwear','Hardware / Spare parts','Jewellery','Bakery / Sweets','Stationery / Book shop','Furniture','Optical'].map(x=>`<option ${String(val('biz')||'General (all businesses)')==x?'selected':''}>${x}</option>`).join('')}</select><span class="hint">General, Retail, Trading and Factory are plain accounting: customers, suppliers, stock items, barcodes, batches, godowns, stock journals, VAT and reports. Factory adds production orders, BOM, costing and machines; Restaurant adds POS orders, tables, kitchen display, menu and recipes. Choose Services only if you invoice monthly contracts with staff, jobs and absent-day deductions. Your data is never deleted.</span></label></div>`
+   +(window.ITF?ITF.cfg(val):'')+sec('Products & services')+`<div class="fg">${fld('services','Products / services shown on the dashboard banner',{full:1,hint:'Separate with commas. Leave empty to show nothing.'})}${fld('svcPrint','Products / services line printed on invoices',{full:1,hint:'Printed after “We Provide:”. Leave empty to print nothing.'})}</div>`,
 
   brand:()=>{const st=CF.stage,show=st||LOGO;
    return head('Logo & branding','Your logo appears in the header, on the sign-in page, on invoices and vouchers, and as the browser tab icon.')
@@ -2562,7 +2563,7 @@ boot();
   if(!it||it.kind=='Service'){await say('Choose a stock item from the list.');return false}
   if(f.from==f.to){await say('Choose two different godowns.');return false}
   if(!(q>0)){await say('Enter a quantity above 0.');return false}
-  if(it.batch=='Yes'&&!bt){await say('Enter the batch number.');return false}
+  if(!bt&&window.EKNEED(it,f.from,q)){await say('Enter the batch number.');return false}
   const av=EK.stockAt(it.item,f.from,bt);if(q>av&&!await cfm('Only '+av+' in '+f.from+(bt?' (batch '+bt+')':'')+'. Transfer anyway?'))return false;
   const b=bt?EK.batches(it.item,f.from).find(x=>x.batch==bt)||{}:{},base={date:f.date||today(),item:it.item,batch:bt,mfg:b.mfg||'',exp:b.exp||'',ref:'Transfer',note:f.note||''};
   await op('stockmoves','put',[{...base,type:'Transfer out',godown:f.from,qty:-q},{...base,type:'Transfer in',godown:f.to,qty:q}]);$('#dlg').close();render();return false};
@@ -2607,8 +2608,8 @@ boot();
   if(cur=='invoices'){const F=e.target,v=n=>F.querySelector('[name="'+n+'"]'),bill=String(v('type').value).startsWith('Bill'),ln=v('lines');let rows=[];try{rows=JSON.parse((ln&&ln.value)||'{}').rows||[]}catch(x){}
    const own=i>=0&&DB.invoices[i]?DB.invoices[i]._id:null,need={};
    for(const l of rows){const it=EK.item(l.desc);if(!it||it.kind=='Service'||!(S(l.qty)>0))continue;
-    if(it.batch=='Yes'&&!String(l.bt||'').trim()){await say('Enter the batch number for "'+it.item+'".');return false}
-    if(!bill){const g=l.gd||EK.defGd(),b=it.batch=='Yes'?String(l.bt||''):'',k=it.item+'\u0001'+g+'\u0001'+b;need[k]=(need[k]||0)+S(l.qty)}}
+    if(!bill&&!String(l.bt||'').trim()&&window.EKNEED(it,l.gd||EK.defGd(),S(l.qty))){await say('Enter the batch number for "'+it.item+'".');return false}
+    if(!bill){const g=l.gd||EK.defGd(),b=window.EKLOT(it)?String(l.bt||''):'',k=it.item+'\u0001'+g+'\u0001'+b;need[k]=(need[k]||0)+S(l.qty)}}
    const msg=Object.keys(need).map(k=>{const[n,g,b]=k.split('\u0001'),have=EK.stockAt(n,g,b,own);return need[k]>have+1e-9?n+(b?' batch '+b:'')+' in '+g+': in stock '+have+', this invoice '+need[k]:''}).filter(Boolean);
    if(msg.length&&!await cfm('Not enough stock:\n\n'+msg.join('\n')+'\n\nSave anyway? Stock will go below zero.'))return false}
   return _ok(e,i)};
@@ -2661,7 +2662,7 @@ boot();
 
  /* ---------- stock lines made by a voucher ---------- */
  const moves=(col,r)=>{const V=T[col],out=[],dg=EK.defGd();
-  const mk=(l,it,type,gd,q,keep,src)=>{let mf=l.mfg||'',ex=l.exp||'',bt=it.batch=='Yes'?String(l.batch||''):'';
+  const mk=(l,it,type,gd,q,keep,src)=>{let mf=l.mfg||'',ex=l.exp||'',bt=window.EKLOT(it)?String(l.batch||''):'';
    if(!keep&&bt){const b=EK.batches(it.item,src||gd).find(x=>x.batch==bt);if(b){mf=b.mfg||mf;ex=b.exp||ex}}
    return{date:r.date||today(),type,item:it.item,godown:gd||dg,batch:bt,mfg:bt?mf:'',exp:bt?ex:'',qty:R2(q),ref:r.no,note:(r.party||'')+(r.note?(r.party?' | ':'')+r.note:''),vchId:r._id,vchCol:col}};
   rows(r).forEach(l=>{const it=itemOf(l.item);if(!stk(it))return;const q=S(l.qty),gd=l.godown||dg;
@@ -2742,18 +2743,18 @@ boot();
   :V.kind=='ps'?['item','godown','batch','book','phys','diff','x']
   :rec.mode=='Transfer'?['item','godown','to','batch','qty','avail','x']:['dir','item','godown','batch','qty','mfg','exp','avail','x'];
  const HEAD=(V,rec)=>({item:'Item',unit:'Unit',qty:'Quantity',rate:'Rate',amt:'Amount',prog:'Progress',godown:V.kind=='sj'&&rec.mode=='Transfer'?'From godown':'Godown',to:'To godown',batch:'Batch no.',mfg:'Mfg date',exp:'Expiry',avail:'In stock',book:'Book qty',phys:'Counted qty',diff:'Difference',dir:'Consumed / produced',x:''});
- const bookOf=l=>{const it=itemOf(l.item);if(!stk(it))return null;const gd=l.godown||EK.defGd();return have(ST.rec._id,it.item,gd,it.batch=='Yes'?String(l.batch||''):'')};
+ const bookOf=l=>{const it=itemOf(l.item);if(!stk(it))return null;const gd=l.godown||EK.defGd();return have(ST.rec._id,it.item,gd,window.EKLOT(it)?String(l.batch||''):'')};
  const dyn=(c,l)=>{const V=T[ST.col],it=itemOf(l.item);
   if(c=='amt')return N(amt(l));
   if(c=='prog'){if(!ST.rec.no||!String(l.item||'').trim())return '';const k=lc(l.item),d=doneMap(ST.rec,V),ord=ST.rows.filter(x=>lc(x.item)==k).reduce((a,x)=>a+S(x.qty),0),g=Math.min(ord,d[k]||0);return V.fl+': '+g+' | Pending: '+R2(ord-g)}
   if(!stk(it))return '';
-  const bt=it.batch=='Yes'?String(l.batch||''):'',gd=l.godown||EK.defGd();
+  const bt=window.EKLOT(it)?String(l.batch||''):'',gd=l.godown||EK.defGd();
   if(c=='avail')return have(ST.rec._id,it.item,gd,bt)+' '+(it.unit||'');
   if(c=='book')return String(bookOf(l));
   if(c=='diff'){if(l.phys===''||l.phys==null)return '';const d=R2(S(l.phys)-bookOf(l));return (d>0?'+':'')+d}
   return ''};
  const dl=(id,a)=>`<datalist id="${id}">${a.map(x=>`<option value="${E(x)}">`).join('')}</datalist>`;
- const cell=(c,l,j)=>{const V=T[ST.col],rec=ST.rec,it=itemOf(l.item),bt=stk(it)&&it.batch=='Yes',W='style="width:100%;box-sizing:border-box"',
+ const cell=(c,l,j)=>{const V=T[ST.col],rec=ST.rec,it=itemOf(l.item),bt=stk(it)&&window.EKLOT(it),W='style="width:100%;box-sizing:border-box"',
    inp=(k,t,x)=>`<input type="${t}" step="any" data-k="${k}" data-j="${j}" value="${E(l[k]??'')}" ${W} ${x||''}>`,
    gsel=k=>{const G=EK.godowns(),v=l[k]||G[0];return `<select data-k="${k}" data-j="${j}" ${W}>${(G.includes(v)?G:G.concat([v])).map(x=>`<option ${x==v?'selected':''}>${E(x)}</option>`).join('')}</select>`};
   if(c=='item')return `<input data-k="item" data-j="${j}" value="${E(l.item||'')}" list="ivItems" autocomplete="off" placeholder="Choose item" ${W}>`;
@@ -2837,14 +2838,14 @@ boot();
    if(it)l.item=it.item;
    if(V.kind=='ps'){if(l.phys===''||l.phys==null)continue;if(S(l.phys)<0){await say('Counted quantity cannot be below 0 ('+l.item+').');return false}}
    else if(!(S(l.qty)>0)){await say('Enter a quantity above 0 for "'+l.item+'".');return false}
-   if(stk(it)){l.godown=l.godown||dg;if(it.batch=='Yes'){l.batch=String(l.batch||'').trim();if(!l.batch&&V.kind!='order'){await say('Enter the batch number for "'+it.item+'".');return false}}else{l.batch='';l.mfg='';l.exp=''}}
+   if(stk(it)){l.godown=l.godown||dg;if(window.EKLOT(it)){l.batch=String(l.batch||'').trim();if(!l.batch&&V.kind!='order'&&!incoming(V,rec,l)&&window.EKNEED(it,l.godown,S(l.qty))){await say('Enter the batch number for "'+it.item+'".');return false}}else{l.batch='';l.mfg='';l.exp=''}}
    if(V.kind=='sj'){if(rec.mode=='Transfer'){if(!l.to||l.to==l.godown){await say('Choose two different godowns for "'+l.item+'".');return false}delete l.dir}else{l.dir=l.dir||'Consumed';delete l.to}}
    if(V.kind=='ps'){const b=bookOf(l);l.book=b;l.diff=R2(S(l.phys)-b)}
    if(outgoing(V,rec,l)&&stk(it)&&V.kind!='ps'){const k=[it.item,l.godown,l.batch||''].join('\u0001');need[k]=R2((need[k]||0)+S(l.qty))}
    ['rate','qty'].forEach(k=>{if(l[k]!==undefined&&l[k]!=='')l[k]=S(l[k])});if(V.kind=='ps')l.phys=S(l.phys);
    if(V.kind=='ps'||V.kind=='sj')delete l.rate;
    if(V.kind=='order'){delete l.godown;delete l.batch}
-   if(V.kind=='order'||V.kind=='out'||V.kind=='sj'&&rec.mode=='Transfer'||V.kind=='ps'||V.kind=='in'&&!(it&&it.batch=='Yes')){delete l.mfg;delete l.exp}
+   if(V.kind=='order'||V.kind=='out'||V.kind=='sj'&&rec.mode=='Transfer'||V.kind=='ps'||V.kind=='in'&&!(it&&window.EKLOT(it))){delete l.mfg;delete l.exp}
    Object.keys(l).forEach(k=>{if(l[k]===''||l[k]==null)delete l[k]});
    out.push(l)}
   if(!out.length){await say(V.kind=='ps'?'Enter the counted quantity for at least one item.':'Add at least one item with a quantity.');return false}
@@ -5756,7 +5757,7 @@ async function setMoves(vchId,vchCol,list){const old=(DB.stockmoves||[]).filter(
  if(list.length)await op('stockmoves','put',list.map(m=>({...m,vchId,vchCol})))}
 /* take qty of an item from a godown; batch items are taken oldest-expiry first */
 function allocate(it,gd,qty){const out=[];if(!(qty>0))return out;
- if(it.batch=='Yes'&&window.EK&&EK.batches){let left=qty;EK.batches(it.item,gd).forEach(b=>{if(left<=0)return;const t=Math.min(left,b.qty);if(t>0){out.push({batch:b.batch,mfg:b.mfg||'',exp:b.exp||'',qty:R2(t)});left=R2(left-t)}});
+ if(window.EKLOT(it)&&window.EK&&EK.batches){let left=qty;EK.batches(it.item,gd).forEach(b=>{if(left<=0)return;const t=Math.min(left,b.qty);if(t>0){out.push({batch:b.batch,mfg:b.mfg||'',exp:b.exp||'',qty:R2(t)});left=R2(left-t)}});
   if(left>0)out.push({batch:'',mfg:'',exp:'',qty:R2(left)});return out}
  out.push({batch:'',mfg:'',exp:'',qty:R2(qty)});return out}
 Object.assign(MBP,{setMoves,allocate});
@@ -5879,7 +5880,7 @@ async function ordEdit(id){
 async function syncOrder(o){await clearMoves(o._id);const mv=[],dg=EK.defGd();
  if(o.status!='Cancelled'&&o.issued=='1')ordLines(o).forEach(l=>{const it=item(l.item);if(!it||it.kind=='Service')return;const q=lineQty(l);if(!(q>0))return;
   allocate(it,o.gdRM||dg,q).forEach(a=>mv.push({date:o.start||o.date||td(),type:'Consumed',item:it.item,godown:o.gdRM||dg,batch:a.batch,mfg:a.mfg,exp:a.exp,qty:-a.qty,ref:o.no,note:'Used in production of '+o.product}))});
- if(o.status=='Completed'&&n(o.produced)>0){const it=item(o.product);if(it&&it.kind!='Service'){const bt=it.batch=='Yes';mv.push({date:o.end||td(),type:'Produced',item:it.item,godown:o.gdFG||dg,batch:bt?(o.batch||''):'',mfg:bt?(o.mfg||''):'',exp:bt?(o.exp||''):'',qty:R2(n(o.produced)),ref:o.no,note:'Production order'})}}
+ if(o.status=='Completed'&&n(o.produced)>0){const it=item(o.product);if(it&&it.kind!='Service'){const bt=window.EKLOT(it);mv.push({date:o.end||td(),type:'Produced',item:it.item,godown:o.gdFG||dg,batch:bt?(o.batch||''):'',mfg:bt?(o.mfg||''):'',exp:bt?(o.exp||''):'',qty:R2(n(o.produced)),ref:o.no,note:'Production order'})}}
  if(mv.length)await op('stockmoves','put',mv.map(m=>({...m,vchId:o._id,vchCol:'fac_orders'})))}
 const fresh=id=>rows('fac_orders').find(x=>x._id==id);
 async function patch(id,p){const o=fresh(id);await op('fac_orders','put',[{...o,...p}]);return fresh(id)}
@@ -5887,13 +5888,13 @@ const FO={
  async rel(id){const o=fresh(id),sh=shortOf(o);if(sh.length&&!await cfm('Some materials are short:\n\n'+sh.map(x=>x.item+': need '+x.need+', in stock '+x.have).join('\n')+'\n\nRelease anyway?'))return;await patch(id,{status:'Released'});MBP.redraw()},
  async iss(id){let o=fresh(id);const sh=shortOf(o);if(sh.length&&!await cfm('Not enough stock:\n\n'+sh.map(x=>x.item+': need '+x.need+', in stock '+x.have).join('\n')+'\n\nIssue anyway? Stock will go below zero.'))return;
   const L=ordLines(o).map(l=>({...l,used:(l.used===''||l.used==null)?l.req:l.used}));o=await patch(id,{status:'In progress',issued:'1',start:td(),lines:JSON.stringify(L)});await syncOrder(o);MBP.redraw()},
- async comp(id){const o=fresh(id),b=bomFor(o.bom,o.product),k=b?n(o.qty)/(n(b.outqty)||1):0,it=item(o.product),bt=it&&it.batch=='Yes';
+ async comp(id){const o=fresh(id),b=bomFor(o.bom,o.product),k=b?n(o.qty)/(n(b.outqty)||1):0,it=item(o.product),bt=it&&window.EKLOT(it);
   const r=await formDlg({title:'Complete production '+o.no,wide:700,sub:e(o.product)+' | planned '+f2(o.qty),
    rec:{produced:o.produced||o.qty,rejected:o.rejected||0,labour:o.labour||(b?R2(n(b.labour)*k):0),overhead:o.overhead||(b?R2(n(b.overhead)*k):0),batch:o.batch||(bt?o.no:''),mfg:o.mfg||td(),exp:o.exp||'',upd:sv('fac_fgcost',0)=='1'||sv('fac_fgcost',0)===1?'Yes':'No'},
    head:[{k:'produced',l:'Good quantity produced',t:'num'},{k:'rejected',l:'Rejected / scrap quantity',t:'num'},{k:'labour',l:'Labour cost (actual)',t:'num'},{k:'overhead',l:'Overhead / machine cost (actual)',t:'num'}].concat(bt?[{k:'batch',l:'Batch no.'},{k:'mfg',l:'Manufacturing date',t:'date'},{k:'exp',l:'Expiry date',t:'date'}]:[]).concat([{k:'upd',l:'Update product cost in Stock items to this cost?',t:'sel',o:['No','Yes']}]),
    foot:st=>{const m=ordMat(o),t=m+n(st.head.labour)+n(st.head.overhead),q=n(st.head.produced);return `<span>Materials <b>${f2(m)}</b></span><span>Total cost <b>${f2(t)}</b></span><span>Cost per good unit <b>${q?f2(t/q):'-'}</b></span><span>Yield <b>${n(o.qty)?R2(q/n(o.qty)*100):0}%</b></span>`},
    btns:[{l:'Complete & receive into stock',v:'ok',cls:'p'}],
-   validate:async st=>{if(!(n(st.head.produced)>0))return 'Enter the good quantity produced.';if(bt&&!String(st.head.batch||'').trim())return 'Enter the batch number for '+o.product+'.';return ''}});
+   validate:async st=>{if(!(n(st.head.produced)>0))return 'Enter the good quantity produced.';return ''}});
   if(!r)return;const h=r.head,mat=ordMat(o),tot=R2(mat+n(h.labour)+n(h.overhead)),uc=R2(tot/n(h.produced));
   const o2=await patch(id,{status:'Completed',issued:'1',start:o.start||td(),end:td(),produced:h.produced,rejected:h.rejected,labour:h.labour,overhead:h.overhead,batch:h.batch||'',mfg:h.mfg||'',exp:h.exp||'',matCost:mat,totCost:tot,unitCost:uc,lines:JSON.stringify(ordLines(o).map(l=>({...l,used:(l.used===''||l.used==null)?l.req:l.used})))});
   await syncOrder(o2);
@@ -6387,7 +6388,7 @@ function extra(name){
  const k=lc(name),out=[];
  (DB.invoices||[]).forEach(r=>{
   if(!live(r)||r.mode==AW)return;
-  const s=isSale(r),a=n(r.amt);
+  const s=isSale(r),a=n(r.amt)-MBP.xsum(r);
   if(a&&lc(r.sled||defOf(r))==k)out.push({d:r.date,doc:r.no,x:(s?'Sales to ':'Purchase from ')+(r.party||'')+(r.desc?' - '+r.desc:''),dr:s?0:a,cr:s?a:0});
  });
  (DB.notes||[]).forEach(t=>{
@@ -7421,7 +7422,7 @@ const dateOK=v=>/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&n
 const blankF=()=>({bc:'',item:'',purchase:'',bt:'',ex:'',saleEx:'',saleInc:'',saleBasis:'',qty:'1'});
 const blank=()=>({requestId:uid(),sup:'',date:day(),inv:'',trn:'',vat:String(saleRate()),rows:[],f:blankF(),sel:-1});
 const drafts=new Map();let P,busy=false;
-const profile=()=>/^(restaurant|supermarket|clinic|pharma|salon|laundry|tailor|workshop|trading)/i.test(String(DB.settings.biz||'').trim());
+const profile=()=>/^(restaurant|supermarket|clinic|pharma|salon|laundry|tailor|workshop|trading|mobile|garments|hardware|jewellery|bakery|stationery|furniture|optical)/i.test(String(DB.settings.biz||'').trim());
 const getP=()=>{const k=typeof ekCo==='function'?ekCo():DB.settings.co;if(!drafts.has(k))drafts.set(k,blank());return drafts.get(k)};
 const $q=id=>document.getElementById('qp_'+id),val=id=>$q(id)?.value.trim()??'';
 const find=v=>{const k=low(v);return k?DB.inventory.find(r=>low(r.barcode)===k)||DB.inventory.find(r=>low(r.item)===k):null};
@@ -7463,7 +7464,7 @@ function add(){const f=P.f,rate=amount(P.vat),cost=amount(f.purchase),q=quantity
  const byName=DB.inventory.find(r=>low(r.item)===low(f.item)),byCode=f.bc&&DB.inventory.find(r=>low(r.barcode)===low(f.bc));
  if(byCode&&low(byCode.item)!==low(f.item)||byName&&byName.barcode&&f.bc&&low(byName.barcode)!==low(f.bc)){error('The barcode and item name do not match an existing stock item. Check the item master.');return}
  if(byName?.kind==='Service'){error('Use an accounting-wise bill for service purchases.');return}
- if((byName?.batch==='Yes'||f.ex)&&!f.bt.trim()){error('Enter a batch number for this item.');return}
+ if(f.ex&&!f.bt.trim()){f.bt=P.f.bt='EXP '+f.ex}
  if(f.ex&&(!dateOK(f.ex)||!dateOK(P.date)||f.ex<P.date)){error('Expiry date must be valid and on or after the purchase date.');return}
  const b=f.saleBasis,s=b?amount(b==='ex'?f.saleEx:f.saleInc):null;if(b&&s===null){error('Enter a valid selling price or clear both selling price fields.');return}
  const row={barcode:f.bc.trim()||byName?.barcode||'',item:byName?.item||f.item.trim(),purchaseIncl:cost,batch:f.bt.trim(),expiry:f.ex,qty:q,saleBasis:b,saleAmount:b?s:''};
@@ -7687,7 +7688,7 @@ edit=function(i,pre){const r=_e.apply(this,arguments);
  return r};
 })();
 </script>
-<script id="ek-three">window.EKCounter=()=>/^(restaurant|supermarket|clinic|pharma|salon|laundry|tailor|workshop|trading)/i.test(String((typeof DB!='undefined'&&DB&&DB.settings&&DB.settings.biz)||'').trim());</script>
+<script id="ek-three">window.EKCounter=()=>/^(restaurant|supermarket|clinic|pharma|salon|laundry|tailor|workshop|trading|mobile|garments|hardware|jewellery|bakery|stationery|furniture|optical)/i.test(String((typeof DB!='undefined'&&DB&&DB.settings&&DB.settings.biz)||'').trim());</script>
 <script id="ek-counter-sales">
 (function(){
 const R=x=>Math.round((+x||0)*100)/100,J=s=>{try{return JSON.parse(s||'[]')}catch(e){return[]}},L=c=>DB[c]||[];
@@ -7967,7 +7968,7 @@ function build(D,vatApi={}){
  const vatBalance=p=>p.reduce((a,x)=>a+x[1],0);
  const vatFallback=(p,sg,v)=>(p.length||vatApi.post)?p:v?[[accFor(sg>0?(vatApi.L?.out||'Output VAT'):(vatApi.L?.inp||'Input VAT'),'Duties & Taxes'),-sg*v]]:[];
  const invParty=r=>party(r.party,sale(r)?'Sundry Debtors':'Sundry Creditors');
- const alloc=(r,v)=>{const g=sale(r)?'Sales Accounts':'Purchase Accounts',def=sale(r)?'Sales A/c':'Purchase A/c';let lines=[];
+ const alloc=(r,v,inv0)=>{if(inv0){let X=[];try{X=JSON.parse(r.xexp||'[]')}catch(e){}if(X.length){let rest=v,net=cents(r.amt);const out=X.map(c=>{const x=Math.round(v*cents(c.a)/(cents(r.amt)||1));rest-=x;net-=cents(c.a);return[income(c.n,sale(r)?'Direct Incomes':'Direct Expenses'),x]});return net?alloc({...r,amt:net/100},rest).concat(out):out}}const g=sale(r)?'Sales Accounts':'Purchase Accounts',def=sale(r)?'Sales A/c':'Purchase A/c';let lines=[];
   if(r.mode==='Accounting-wise')try{lines=(vatApi.lines?vatApi.lines(r):JSON.parse(r.lines||'{}').rows||[]).map(l=>({n:txt(l.desc),v:cents(l.amt??l.tot??Number(l.unit)*Number(l.qty??1))})).filter(l=>l.n&&l.v>0)}catch(e){}
   if(!lines.length)return [[income(r.sled||def,g),v]];
   const total=add(lines,'v');if(Math.abs(total-cents(r.amt))>1)warn('Invoice '+r.no+' ledger lines differ from invoice net; allocated to match the saved total.');
@@ -7975,7 +7976,7 @@ function build(D,vatApi={}){
  };
  for(const r of inv){
   const s=sale(r)?1:-1,gross=cents(r.amt)+iv(r),p=vatFallback(vat('invoices',r),s,iv(r));
-  put(r.date,r.no,'Invoice',[[invParty(r),s*gross],...p,...alloc(r,-s*gross-vatBalance(p))],{sale:s>0,party:r.party,ref:r.no,net:cents(r.amt),tax:iv(r)});
+  put(r.date,r.no,'Invoice',[[invParty(r),s*gross],...p,...alloc(r,-s*gross-vatBalance(p),true)],{sale:s>0,party:r.party,ref:r.no,net:cents(r.amt),tax:iv(r)});
  }
  for(const r of notes){
   const i=match(r.inv,r.party);if(!i){warn('Unlinked credit/debit note '+r.no+' excluded; link it to the original invoice.');continue}
@@ -8201,6 +8202,157 @@ function add(d){
  if(num){box.focus();box.select()}
 }
 new MutationObserver(list=>list.forEach(m=>m.addedNodes.forEach(n=>{if(n.nodeName=='DIALOG')add(n)}))).observe(document.body,{childList:true});
+})();
+</script>
+<script id="mehra-item-fields">
+/* Optional item-creation fields, switched on in Configuration > Company profile > Item creation fields */
+(function(){
+const YN=['No','Yes'];
+const G=[
+['General',[['mrp','MRP','num'],['wprice','Wholesale price','num'],['minsell','Minimum selling price','num'],['brand','Brand'],['rack','Rack / shelf location'],['hs','HSN / HS code']]],
+['Supermarket',[['plu','PLU code (weighing scale)']]],
+['Medical / pharmacy',[['generic','Generic (salt) name'],['strength','Strength (e.g. 500 mg)'],['form','Medicine form','sel',['','Tablet','Capsule','Syrup','Injection','Cream / ointment','Drops','Other']],['regno','Drug registration no.'],['mfr','Manufacturer'],['strip','Units per strip','num'],['rx','Prescription required','sel',YN],['ctrl','Controlled drug','sel',YN],['storage','Storage','sel',['','Room temperature','Fridge']]]],
+['Mobile & electronics',[['model','Model'],['serial','IMEI / serial no.'],['warranty','Warranty period']]],
+['Garments & footwear',[['size','Size'],['colour','Colour'],['style','Style']]],
+['Hardware & spare parts',[['partno','Part number'],['compat','Compatible model']]],
+['Jewellery',[['gross','Gross weight','num'],['net','Net weight','num'],['purity','Purity'],['making','Making charge','num']]]];
+const ALL={};
+G.forEach(g=>g[1].forEach(a=>{ALL[a[0]]=a;a.h=1;if(!M.inventory.f.some(x=>x[0]==a[0]))M.inventory.f.push(a)}));
+const st=()=>(typeof DB!='undefined'&&DB&&DB.settings)||{};
+const off=v=>v===false||v==='false'||v===0||v==='0';
+/* batch & expiry stays ON unless switched off; every new field stays OFF unless switched on */
+const on=k=>k=='batch'?!off(st().if_batch)||!off(st().if_expiry):!!st()['if_'+k]&&!off(st()['if_'+k]);
+const _fo=fieldOn;
+fieldOn=function(k){if(cur=='inventory'&&(k=='batch'||ALL[k])&&!on(k))return false;return _fo.apply(this,arguments)};
+/* keep saved values of switched-off fields when an item is edited */
+const _ed=edit;
+edit=function(i,pre){const r=_ed.apply(this,arguments);
+ if(cur=='inventory'&&i>=0){const f=document.querySelector('#dlg form'),row=DB.inventory[i];
+  if(f&&row)['batch',...Object.keys(ALL)].forEach(k=>{if(!on(k)&&row[k]!==undefined&&!f.querySelector('[name="'+k+'"]')){const x=document.createElement('input');x.type='hidden';x.name=k;x.value=row[k];f.appendChild(x)}})}
+ return r};
+window.ITF={cfg:val=>{
+ const box=(k,label)=>{const v=val('if_'+k),c=k=='batch'?!off(v):!!v&&!off(v);
+  return `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" style="width:auto;margin:0" data-k="if_${k}" ${c?'checked':''} onchange="cfgIn(this)">${label}</label>`};
+ return `<div class="cfgs">Item creation fields</div><p class="m">Tick the extra fields you want in item creation, then save. Basic fields always stay. Unticking a field hides it; saved values are kept.</p>`
+  +`<p><b>Stock tracking</b></p><div class="fg">${box('batch','Batch number')}${box('expiry','Expiry date')}</div>`
+  +G.map(g=>`<p><b>${g[0].replace('&','&amp;')}</b></p><div class="fg">${g[1].map(a=>box(a[0],a[1])).join('')}</div>`).join('')}};
+})();
+</script>
+<script id="mehra-align">
+/* Alignment only: boxes in the same row start at the same height, even when one title is longer */
+(function(){
+const css=document.createElement('style');
+css.textContent=`#dlg form label:not(:has(input[type=checkbox],input[type=radio])){align-self:start}
+#dlg label>input:not([type=checkbox]):not([type=radio]):not([type=hidden]),#dlg label>select,.fg label>input:not([type=checkbox]):not([type=radio]):not([type=hidden]),.fg label>select{height:40px;box-sizing:border-box;width:100%}
+.fg label{align-self:start}
+#dlg form>.a:last-child{box-shadow:0 18px 0 var(--card,#fff)}`;
+document.head.appendChild(css);
+function align(){
+ const rows=new Map(),list=[];
+ document.querySelectorAll('#dlg form label,.fg label').forEach(l=>{
+  if(l.querySelector('input[type=checkbox],input[type=radio]'))return;
+  const c=l.querySelector(':scope>input:not([type=hidden]),:scope>select,:scope>textarea');
+  if(!c)return;c.style.marginTop='';if(l.offsetParent)list.push([l,c])});
+ /* only the space above a box is changed; titles and fields are not moved or rebuilt */
+ list.forEach(([l,c])=>{const p=l.parentElement;if(!rows.has(p))rows.set(p,new Map());
+  const m=rows.get(p),y=l.offsetTop;if(!m.has(y))m.set(y,[]);
+  m.get(y).push([c,c.getBoundingClientRect().top-l.getBoundingClientRect().top,parseFloat(getComputedStyle(c).marginTop)||0])});
+ rows.forEach(m=>m.forEach(a=>{const top=Math.max(...a.map(x=>x[1]));a.forEach(([c,t,mt])=>{if(top-t>.5)c.style.marginTop=mt+top-t+'px'})}))}
+let q=0;const later=()=>{if(!q)q=requestAnimationFrame(()=>{q=0;align()})};
+new MutationObserver(later).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['open','hidden']});
+addEventListener('resize',later);later();
+})();
+</script>
+<script id="mehra-batch-expiry">
+/* Batch number and Expiry date can be switched on separately. With only Expiry on, the expiry date is used as the lot name. */
+(function(){
+const st=()=>(typeof DB!='undefined'&&DB&&DB.settings)||{};
+const off=v=>v===false||v==='false'||v===0||v==='0';
+const B=()=>!off(st().if_batch),X=()=>!off(st().if_expiry),only=()=>!B()&&X();
+const field=M.inventory.f.find(a=>a[0]=='batch');
+const _fo=fieldOn;
+fieldOn=function(k){if(k=='batch'&&field)field[1]=B()&&X()?'Track batch & expiry':B()?'Track batch number':'Track expiry date';return _fo.apply(this,arguments)};
+const EXP='[data-k="ex"],[data-k="exp"],[data-h="exp"],#qp_ex';
+const partner=e=>{if(e.id=='qp_ex')return document.getElementById('qp_bt');
+ if(e.dataset.h)return (e.closest('dialog')||document).querySelector('[data-h="batch"]');
+ return (e.closest('tr')||document).querySelector('[data-k="'+(e.dataset.k=='ex'?'bt':'batch')+'"][data-j="'+e.dataset.j+'"]')};
+const show=(el,yes)=>{const t=el&&(el.closest('label')||el);if(t&&t.style.display!=(yes?'':'none'))t.style.display=yes?'':'none'};
+/* fill the hidden lot name after the screen has saved the date itself */
+document.addEventListener('input',ev=>{const e=ev.target;if(!X()||!e.matches||!e.matches(EXP))return;
+ const v=e.value,sel=e.id?'#'+e.id:e.dataset.h?'[data-h="exp"]':'[data-k="'+e.dataset.k+'"][data-j="'+e.dataset.j+'"]',root=e.closest('dialog')||document;
+ setTimeout(()=>{const now=root.querySelector(sel),b=now&&partner(now);
+  if(b&&(only()||!b.value||b.value.startsWith('EXP '))){b.value=v?'EXP '+v:'';b.dispatchEvent(new Event('input',{bubbles:true}))}},0)},true);
+function apply(){
+ document.querySelectorAll(EXP).forEach(e=>{show(e,X());const b=partner(e);if(b)show(b,!only())});
+ if(only())document.querySelectorAll('[data-k="bt"],[data-k="batch"]').forEach(b=>{if(b.placeholder!='Expiry')b.placeholder='Expiry'});
+ const t=document.getElementById('qp_body');if(t){const r=t.closest('table');r.classList.toggle('no-batch',!B());r.classList.toggle('no-exp',!X())}}
+const css=document.createElement('style');css.textContent='.no-batch tr>:nth-child(4),.no-exp tr>:nth-child(5){display:none}';document.head.appendChild(css);
+const _say=window.say;
+window.say=function(m){if(only()&&typeof m=='string')m=m.replace(/Enter (the|a) batch number/,'Enter the expiry date');return _say.apply(this,[m,...[].slice.call(arguments,1)])};
+/* no per-item Yes/No: Settings decide, and items that already have batch stock keep it */
+const lc=x=>String(x||'').trim().toLowerCase();
+window.EKLOT=it=>!!it&&it.kind!='Service'&&(B()||X()||(DB.stockmoves||[]).some(m=>m.batch&&lc(m.item)==lc(it.item)));
+window.EKNEED=(it,gd,qty)=>window.EKLOT(it)&&EK.batches(it.item,gd||EK.defGd()).length>0&&EK.stockAt(it.item,gd||EK.defGd(),'')<qty;
+if(field){field.h=1}
+const _fb=fieldOn;fieldOn=function(k){return k=='batch'?false:_fb.apply(this,arguments)};
+let q=0;new MutationObserver(()=>{if(!q)q=requestAnimationFrame(()=>{q=0;apply()})}).observe(document.body,{childList:true,subtree:true});
+})();
+</script>
+<script id="mehra-voucher-expenses">
+(function(){
+const lc=x=>String(x||'').trim().toLowerCase(),r2=x=>Math.round(x*100)/100;
+const xrows=r=>{try{return JSON.parse(r.xexp||'[]')}catch(e){return[]}},xsum=r=>r2(xrows(r).reduce((a,c)=>a+(+c.a||0),0));
+MBP.xrows=xrows;MBP.xsum=xsum;
+const grp=sale=>sale?'Direct Incomes':'Direct Expenses';
+const _lt=ledTx;ledTx=function(name){const a=_lt.apply(this,arguments),out=[];
+ (DB.invoices||[]).forEach(r=>{if(r.status=='Cancelled'||r.cancelled)return;const s=String(r.type).startsWith('Sales');
+  xrows(r).forEach(c=>{if(lc(c.n)==lc(name))out.push({d:r.date,doc:r.no,x:(s?'Charged to ':'Charged by ')+(r.party||''),dr:s?0:+c.a,cr:s?+c.a:0})})});
+ return a.concat(out)};
+const set=(e,v)=>{e.value=v};
+const _ed=edit;edit=function(i,pre){const res=_ed.apply(this,arguments);if(cur!='invoices')return res;
+ const F=document.querySelector('#dlg form'),g=k=>F.querySelector('[name="'+k+'"]'),rec=i>=0?DB.invoices[i]:{},old=xrows(rec);
+ const sale=()=>String(g('type').value).startsWith('Sales');
+ const box=document.createElement('div');box.id='xeBox';box.style.cssText='margin:8px 0;grid-column:1/-1';
+ box.innerHTML='<b>Freight / transport / other expenses</b><div></div><button type="button">+ Add expense line</button> <select style="max-width:260px"></select><datalist id="xeL"></datalist><p class="m" style="margin:4px 0"></p><input type="hidden" name="xexp">';
+ const list=box.querySelector('div'),pick=box.querySelector('select'),info=box.querySelector('p');
+ const read=()=>[...list.children].map(d=>({n:d.children[0].value.trim(),a:r2(+d.children[1].value||0)})).filter(c=>c.n||c.a);
+ const show=()=>{const t=r2(read().reduce((a,c)=>a+c.a,0));info.textContent=t?'Expenses '+t.toFixed(2)+' are added to the taxable amount when you save.':''};
+ const add=(c={n:'',a:''})=>{const d=document.createElement('div');d.style.cssText='display:flex;gap:6px;margin:4px 0';
+  d.innerHTML='<input list="xeL" placeholder="Expense ledger (e.g. Freight)" style="flex:2;margin:0"><input type="number" step="any" min="0" placeholder="Amount" style="flex:1;margin:0"><button type="button" aria-label="Remove expense">✕</button>';
+  d.children[0].value=c.n;d.children[1].value=c.a;d.children[2].onclick=()=>{d.remove();show()};d.oninput=show;list.appendChild(d);show()};
+ box.querySelector('button').onclick=()=>add();
+ const options=()=>{const s=sale(),names=new Set((DB.ledgers||[]).filter(l=>l.grp==grp(s)).map(l=>l.name).concat(s?['Freight charged','Transport charged','Other charges recovered']:['Freight inward','Transport charges','Loading charges','Customs duty']));
+  const dl=box.querySelector('datalist');dl.innerHTML='';names.forEach(x=>dl.appendChild(new Option(x,x)));
+  /* on a sale: bring over an expense entered on a purchase bill */
+  pick.style.display='none';pick.innerHTML='';if(!s)return;const P=[];
+  [...(DB.invoices||[])].reverse().forEach(r=>{if(!String(r.type).startsWith('Sales')&&r.status!='Cancelled')xrows(r).forEach(c=>P.push({...c,t:r.no+' · '+(r.party||'')+' · '+c.n+' '+c.a}))});
+  if(!P.length)return;pick.style.display='';pick.add(new Option('Bring from a purchase bill…',''));P.slice(0,50).forEach((c,j)=>pick.add(new Option(c.t,j)));
+  pick.onchange=()=>{const c=P[pick.value];if(c)add({n:c.n.replace(/ inward$/i,'')+' charged',a:c.a});pick.value=''}};
+ const t=F.querySelector('[data-k="desc"]'),lines=t&&t.closest('table')&&t.closest('table').parentElement;
+ if(lines)lines.after(box);else F.insertBefore(box,F.querySelector(':scope>.a'));
+ if(lines)box.style.order=getComputedStyle(lines).order;
+ options();g('type').addEventListener('change',()=>setTimeout(options,60));old.forEach(add);
+ /* when editing, show the amount without the expenses (they are added again on save) */
+ const X=xsum(rec),am=g('amt'),vt=g('vat');
+ if(X&&am){const full=+rec.amt||0,v=vt&&vt.value;set(am,r2(full-X));am.dispatchEvent(new Event('input'));if(vt&&v!==''&&vt.value===v&&full)set(vt,r2(v*(full-X)/full))}
+ return res};
+const _ok=ok;ok=async function(ev,i){const F=ev.target;if(cur!='invoices'||!F.querySelector('#xeBox'))return _ok.apply(this,arguments);
+ ev.preventDefault();
+ const g=k=>F.querySelector('[name="'+k+'"]'),s=String(g('type').value).startsWith('Sales'),list=F.querySelector('#xeBox div');
+ const X=[...list.children].map(d=>({n:d.children[0].value.trim(),a:r2(+d.children[1].value||0)})).filter(c=>c.n||c.a),make=[];
+ for(const c of X){if(!c.n||!(c.a>0)){await say('Each expense line needs a ledger name and an amount above 0.');return false}
+  const l=(DB.ledgers||[]).find(z=>lc(z.name)==lc(c.n));
+  if([...(DB.clients||[]),...(DB.suppliers||[])].some(p=>lc(p.name)==lc(c.n))||l&&!(window.PLX||[]).includes(l.grp)){await say('"'+c.n+'" is not an income or expense ledger. Use another name.');return false}
+  if(!l&&!make.some(m=>lc(m.name)==lc(c.n)))make.push({name:c.n,grp:grp(s),ob:'0',obt:s?'Cr':'Dr'})}
+ if(make.length)await op('ledgers','put',make);
+ g('xexp').value=X.length?JSON.stringify(X):'';
+ const am=g('amt'),vt=g('vat'),tt=g('tot'),base=+am.value||0,sum=r2(X.reduce((a,c)=>a+c.a,0)),v0=vt?vt.value:'',t0=tt?tt.value:'';
+ if(sum){set(am,r2(base+sum));am.dispatchEvent(new Event('input'));
+  if(vt&&v0!==''&&vt.value===v0&&g('vatx').value!='No')set(vt,r2(base?v0*(base+sum)/base:sum*(+DB.settings.vat||0)/100));
+  if(tt&&tt.value!=='')set(tt,r2(+am.value+(vt&&vt.value!==''?+vt.value:vI({amt:am.value,vatx:g('vatx').value}))))}
+ const res=await _ok.call(this,ev,i);
+ if(sum&&document.querySelector('#dlg').open){set(am,base);if(vt)set(vt,v0);if(tt)set(tt,t0)}
+ return res};
 })();
 </script>
 </body></html>
