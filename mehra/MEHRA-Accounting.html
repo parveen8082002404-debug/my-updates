@@ -1757,7 +1757,7 @@ function rs(f){const file=f.files&&f.files[0];if(!file)return;const r=new FileRe
    aa.readOnly=true;
    const box=document.createElement('div');box.style.cssText='margin:4px 0 10px;font-weight:bold';am.closest('label').insertAdjacentElement('afterend',box);
    const isB=()=>String(ty.value).startsWith('Bill');const pv=()=>{const t=+am.value||0,ded=+aa.value||0,pre=(!isB()&&+gr.value>0&&ded>0)?'Contract '+N(+gr.value)+'  |  Absent '+(+ad.value||0)+' day(s): -'+N(ded)+'  |  ':'';box.textContent=pre+(vx.value=='Yes'?'Taxable amount '+N(t)+'  |  VAT '+N(t*rate)+'  |  Total '+N(t*(1+rate)):'Taxable amount '+N(t))};
-   const recalc=()=>{if(isB()){pv();return}const gv=+gr.value||0,ded=Math.min(gv,R((+ad.value||0)*(+ar.value||0)));aa.value=ded||'';if(gv>0)am.value=R(gv-ded);pv()};
+   const recalc=()=>{if(isB()){pv();return}const gv=+gr.value||0,ded=Math.min(gv,R((+ad.value||0)*(+ar.value||0)));aa.value=ded||'';if(gv>0)am.value=R(gv-ded+MBP.xform(am.form));pv()};
    const autoRate=()=>{if(dR)return;const c=cl(),gv=+gr.value||0;if(!gv)return;const D=mdays(mo()),st=(c&&S(c.staff))||(c?absInfo(c,mo()).staff:0)||1;ar.value=R(gv/st/D)};
    const autoFill=()=>{if(isB())return;const c=cl();if(!c)return;if(!+gr.value&&S(c.val)&&i<0)gr.value=S(c.val);if(!dD){const ab=absInfo(c,mo());ad.value=ab.days||'';if(an)an.value=ab.text}autoRate();recalc()};
    const hideAbs=()=>{const bill=String(ty.value).startsWith('Bill');{const lb=am.closest('label'),tn=lb&&[...lb.childNodes].find(n=>n.nodeType==3&&n.textContent.trim());if(tn)tn.textContent=bill?'Total amount (excl. VAT)':(bizSvc()?'Amount after absent days (excl. VAT)':'Amount (excl. VAT)')}if(bill){gr.value='';ad.value='';ar.value='';aa.value='';if(an)an.value=''}pv();['gross','absd','absrate','absamt','absn'].forEach(n=>show(f(n),!bill))};
@@ -1912,7 +1912,7 @@ function rs(f){const file=f.files&&f.files[0];if(!file)return;const r=new FileRe
    st.rows.forEach((l,j)=>{const v=lt(l,D);t+=v;const c=box.querySelector('[data-t="'+j+'"]');if(c&&document.activeElement!==c)c.value=v?R2(v):''});
    box.querySelector('[name="lines"]').value=JSON.stringify({d:D,rows:st.rows.filter(l=>l.desc||S(l.unit))});
    const tt=box.querySelector('#ilTot');if(tt&&document.activeElement!==tt)tt.value=R2(t);
-   if(st.rows.length)am.value=R2(t);am.readOnly=false;
+   if(st.rows.length){const x=MBP.xform(am.form);am.form.dataset.x=x;am.value=R2(t+x)}am.readOnly=false;
    const dsc=g('desc');if(dsc&&(!dsc.value||dsc.dataset.auto)){dsc.value=st.rows.map(l=>l.desc).filter(Boolean).join(' / ');dsc.dataset.auto=1}
    am.dispatchEvent(new Event('input'))};
   const own=r._id,iu=l=>{const x=EK.item(l.desc);return x&&x.unit?' '+E(x.unit):''};
@@ -1936,7 +1936,7 @@ function rs(f){const file=f.files&&f.files[0];if(!file)return;const r=new FileRe
     delete l.gd;delete l.bt;delete l.mf;delete l.ex;stk(j);sync()}));
    bindK(box);
    box.querySelectorAll('[data-t]').forEach(e=>e.addEventListener('input',()=>{const l=st.rows[+e.dataset.t];if(e.value==='')delete l.tot;else l.tot=e.value;sync()}));
-   box.querySelector('#ilTot').addEventListener('input',e=>{am.value=e.target.value;am.dispatchEvent(new Event('input'))});
+   box.querySelector('#ilTot').addEventListener('input',e=>{{const x=MBP.xform(am.form);am.form.dataset.x=x;am.value=x?R2((+e.target.value||0)+x):e.target.value}am.dispatchEvent(new Event('input'))});
    box.querySelectorAll('[data-rm]').forEach(e=>e.addEventListener('click',()=>{st.rows.splice(+e.dataset.rm,1);draw()}));
    box.querySelector('#ilAdd').addEventListener('click',()=>{st.rows.push({desc:'',unit:'',qty:'',abs:''});draw()});
    box.querySelector('#ilDm').addEventListener('input',e=>{st.d=+e.target.value||0;dAuto=!st.d;sync()});
@@ -6423,7 +6423,8 @@ function pvCalc(F){
  const sale=String(g('type')).startsWith('Sales'),aw=g('mode')==AW,parts=[];
  if(aw){let rs=[];try{rs=JSON.parse(g('lines')||'{}').rows||[]}catch(x){}
   rs.forEach(l=>{const nm=String(l.desc||'').trim();if(!nm)return;const a=(l.tot!==undefined&&l.tot!==null&&l.tot!=='')?n(l.tot):n(l.unit)*(l.qty===undefined||l.qty===''?1:n(l.qty));if(a)parts.push([nm,a])})}
- else parts.push([g('sled')||(sale?SDEF:PDEF),n(g('amt'))]);
+ else parts.push([g('sled')||(sale?SDEF:PDEF),n(g('amt'))-MBP.xform(F)]);
+ MBP.xlist(F).forEach(c=>{if(c.n&&c.a)parts.push([c.n,c.a])});
  const T=parts.reduce((a,p)=>a+p[1],0),V=g('vatx')=='No'?0:(g('vat')!==''?n(g('vat')):T*n(DB.settings.vat)/100);
  const VL=(window.EKVAT&&EKVAT.L)||{};
  return{sale,parts,T,V,party:g('party')||'(party not chosen yet)',vat:sale?(VL.out||'Output VAT'):(VL.inp||'Input VAT')};
@@ -8303,56 +8304,55 @@ let q=0;new MutationObserver(()=>{if(!q)q=requestAnimationFrame(()=>{q=0;apply()
 const lc=x=>String(x||'').trim().toLowerCase(),r2=x=>Math.round(x*100)/100;
 const xrows=r=>{try{return JSON.parse(r.xexp||'[]')}catch(e){return[]}},xsum=r=>r2(xrows(r).reduce((a,c)=>a+(+c.a||0),0));
 MBP.xrows=xrows;MBP.xsum=xsum;
+const xlist=F=>[...F.querySelectorAll('#xeBox>div>div')].map(d=>({n:d.children[0].value.trim(),a:r2(+d.children[1].value||0)})).filter(c=>c.n||c.a);
+MBP.xlist=xlist;MBP.xform=F=>r2(xlist(F).reduce((a,c)=>a+c.a,0));
 const grp=sale=>sale?'Direct Incomes':'Direct Expenses';
 const _lt=ledTx;ledTx=function(name){const a=_lt.apply(this,arguments),out=[];
  (DB.invoices||[]).forEach(r=>{if(r.status=='Cancelled'||r.cancelled)return;const s=String(r.type).startsWith('Sales');
   xrows(r).forEach(c=>{if(lc(c.n)==lc(name))out.push({d:r.date,doc:r.no,x:(s?'Charged to ':'Charged by ')+(r.party||''),dr:s?0:+c.a,cr:s?+c.a:0})})});
  return a.concat(out)};
-const set=(e,v)=>{e.value=v};
 const _ed=edit;edit=function(i,pre){const res=_ed.apply(this,arguments);if(cur!='invoices')return res;
  const F=document.querySelector('#dlg form'),g=k=>F.querySelector('[name="'+k+'"]'),rec=i>=0?DB.invoices[i]:{},old=xrows(rec);
  const sale=()=>String(g('type').value).startsWith('Sales');
  const box=document.createElement('div');box.id='xeBox';box.style.cssText='margin:8px 0;grid-column:1/-1';
- box.innerHTML='<b>Freight / transport / other expenses</b><div></div><button type="button">+ Add expense line</button> <select style="max-width:260px"></select><datalist id="xeL"></datalist><p class="m" style="margin:4px 0"></p><input type="hidden" name="xexp">';
+ box.innerHTML='<b>Freight / transport / other expenses</b><div></div><button type="button">+ Add expense / income line</button> <select style="max-width:260px"></select><p class="m" style="margin:4px 0"></p><input type="hidden" name="xexp">';
  const list=box.querySelector('div'),pick=box.querySelector('select'),info=box.querySelector('p');
- const read=()=>[...list.children].map(d=>({n:d.children[0].value.trim(),a:r2(+d.children[1].value||0)})).filter(c=>c.n||c.a);
- const show=()=>{const t=r2(read().reduce((a,c)=>a+c.a,0));info.textContent=t?'Expenses '+t.toFixed(2)+' are added to the taxable amount when you save.':''};
+ /* expenses are part of the taxable amount as you type, so VAT, total and the entry follow */
+ const apply=()=>{const x=MBP.xform(F),am=g('amt'),p=+F.dataset.x||0;F.dataset.x=x;
+  info.textContent=x?'Expenses '+x.toFixed(2)+' are included in the taxable amount.':'';
+  if(x!==p){am.value=r2((+am.value||0)-p+x);am.dispatchEvent(new Event('input',{bubbles:true}))}};
+ /* only ledgers already created are listed: expense ledgers on a purchase, income ledgers on a sale */
+ const fill=(q,v=q.value)=>{q.innerHTML='';q.add(new Option('Choose ledger…',''));
+  ['Direct','Indirect'].forEach(k=>{const G=k+(sale()?' Incomes':' Expenses'),o=document.createElement('optgroup');o.label=G;
+   (DB.ledgers||[]).filter(l=>l.grp==G).forEach(l=>o.appendChild(new Option(l.name,l.name)));if(o.children.length)q.appendChild(o)});
+  q.value=v;if(q.selectedIndex<0)q.value=''};
+ const create=q=>{q.name='xeSel';newLedFor('xeSel');q.removeAttribute('name');
+  const f=document.querySelector('#dlg2 form');if(f){f.grp.value=sale()?'Direct Incomes':'Direct Expenses';ledGrp(f.grp)}
+  document.querySelector('#dlg2').addEventListener('close',()=>setTimeout(()=>{fill(q);apply()},50),{once:true})};
  const add=(c={n:'',a:''})=>{const d=document.createElement('div');d.style.cssText='display:flex;gap:6px;margin:4px 0';
-  d.innerHTML='<input list="xeL" placeholder="Expense ledger (e.g. Freight)" style="flex:2;margin:0"><input type="number" step="any" min="0" placeholder="Amount" style="flex:1;margin:0"><button type="button" aria-label="Remove expense">✕</button>';
-  d.children[0].value=c.n;d.children[1].value=c.a;d.children[2].onclick=()=>{d.remove();show()};d.oninput=show;list.appendChild(d);show()};
+  d.innerHTML='<select aria-label="Ledger" style="flex:2;margin:0"></select><input type="number" step="any" min="0" placeholder="Amount" style="flex:1;margin:0"><button type="button" aria-label="Remove line">✕</button>';
+  const q=d.children[0];list.appendChild(d);fill(q,c.n);d.children[1].value=c.a;
+  q.onfocus=q.onmousedown=()=>{if(q.options.length-1!==(DB.ledgers||[]).filter(l=>l.grp.endsWith(sale()?' Incomes':' Expenses')).length)fill(q)};
+  d.onkeydown=e=>{if((e.ctrlKey||e.altKey)&&(e.key||'').toLowerCase()=='c'){e.preventDefault();e.stopPropagation();create(q)}};
+  d.children[2].onclick=()=>{d.remove();apply()};d.oninput=d.onchange=apply;apply()};
  box.querySelector('button').onclick=()=>add();
- const options=()=>{const s=sale(),names=new Set((DB.ledgers||[]).filter(l=>l.grp==grp(s)).map(l=>l.name).concat(s?['Freight charged','Transport charged','Other charges recovered']:['Freight inward','Transport charges','Loading charges','Customs duty']));
-  const dl=box.querySelector('datalist');dl.innerHTML='';names.forEach(x=>dl.appendChild(new Option(x,x)));
+ const options=()=>{const s=sale();
   /* on a sale: bring over an expense entered on a purchase bill */
   pick.style.display='none';pick.innerHTML='';if(!s)return;const P=[];
   [...(DB.invoices||[])].reverse().forEach(r=>{if(!String(r.type).startsWith('Sales')&&r.status!='Cancelled')xrows(r).forEach(c=>P.push({...c,t:r.no+' · '+(r.party||'')+' · '+c.n+' '+c.a}))});
   if(!P.length)return;pick.style.display='';pick.add(new Option('Bring from a purchase bill…',''));P.slice(0,50).forEach((c,j)=>pick.add(new Option(c.t,j)));
-  pick.onchange=()=>{const c=P[pick.value];if(c)add({n:c.n.replace(/ inward$/i,'')+' charged',a:c.a});pick.value=''}};
+  pick.onchange=()=>{const c=P[pick.value];if(c)add({n:c.n,a:c.a});pick.value=''}};
  const t=F.querySelector('[data-k="desc"]'),lines=t&&t.closest('table')&&t.closest('table').parentElement;
  if(lines)lines.after(box);else F.insertBefore(box,F.querySelector(':scope>.a'));
  if(lines)box.style.order=getComputedStyle(lines).order;
- options();g('type').addEventListener('change',()=>setTimeout(options,60));old.forEach(add);
- /* when editing, show the amount without the expenses (they are added again on save) */
- const X=xsum(rec),am=g('amt'),vt=g('vat');
- if(X&&am){const full=+rec.amt||0,v=vt&&vt.value;set(am,r2(full-X));am.dispatchEvent(new Event('input'));if(vt&&v!==''&&vt.value===v&&full)set(vt,r2(v*(full-X)/full))}
+ options();g('type').addEventListener('change',()=>setTimeout(()=>{options();[...list.children].forEach(d=>fill(d.children[0]));apply()},60));if(F.dataset.x===undefined)F.dataset.x=xsum(rec);old.forEach(add);
  return res};
 const _ok=ok;ok=async function(ev,i){const F=ev.target;if(cur!='invoices'||!F.querySelector('#xeBox'))return _ok.apply(this,arguments);
  ev.preventDefault();
- const g=k=>F.querySelector('[name="'+k+'"]'),s=String(g('type').value).startsWith('Sales'),list=F.querySelector('#xeBox div');
- const X=[...list.children].map(d=>({n:d.children[0].value.trim(),a:r2(+d.children[1].value||0)})).filter(c=>c.n||c.a),make=[];
- for(const c of X){if(!c.n||!(c.a>0)){await say('Each expense line needs a ledger name and an amount above 0.');return false}
-  const l=(DB.ledgers||[]).find(z=>lc(z.name)==lc(c.n));
-  if([...(DB.clients||[]),...(DB.suppliers||[])].some(p=>lc(p.name)==lc(c.n))||l&&!(window.PLX||[]).includes(l.grp)){await say('"'+c.n+'" is not an income or expense ledger. Use another name.');return false}
-  if(!l&&!make.some(m=>lc(m.name)==lc(c.n)))make.push({name:c.n,grp:grp(s),ob:'0',obt:s?'Cr':'Dr'})}
- if(make.length)await op('ledgers','put',make);
- g('xexp').value=X.length?JSON.stringify(X):'';
- const am=g('amt'),vt=g('vat'),tt=g('tot'),base=+am.value||0,sum=r2(X.reduce((a,c)=>a+c.a,0)),v0=vt?vt.value:'',t0=tt?tt.value:'';
- if(sum){set(am,r2(base+sum));am.dispatchEvent(new Event('input'));
-  if(vt&&v0!==''&&vt.value===v0&&g('vatx').value!='No')set(vt,r2(base?v0*(base+sum)/base:sum*(+DB.settings.vat||0)/100));
-  if(tt&&tt.value!=='')set(tt,r2(+am.value+(vt&&vt.value!==''?+vt.value:vI({amt:am.value,vatx:g('vatx').value}))))}
- const res=await _ok.call(this,ev,i);
- if(sum&&document.querySelector('#dlg').open){set(am,base);if(vt)set(vt,v0);if(tt)set(tt,t0)}
- return res};
+ const X=xlist(F);
+ for(const c of X)if(!c.n||!(c.a>0)){await say('Each expense line needs a ledger and an amount above 0. Press Ctrl+C on the line to create a ledger.');return false}
+ F.querySelector('[name="xexp"]').value=X.length?JSON.stringify(X):'';
+ return _ok.call(this,ev,i)};
 })();
 </script>
 </body></html>

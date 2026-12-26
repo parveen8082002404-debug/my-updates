@@ -1,9 +1,9 @@
 {
  "app": "mehra",
- "version": "4.2",
- "notes": "expense in purchase and sales vochers",
+ "version": "5.0",
+ "notes": "expense income ledger in purchase and sales vocher",
  "files": {
-  "MEHRA-Accounting.html": "d80df81f0771a9bb6f874361d74e928fd1373df6312197ed40d2cc8e5d7e16f1",
+  "MEHRA-Accounting.html": "92a745f077d081a551b6eae67ffabd017da7e6afc907fc6d859fd2c38ca51526",
   "server.js": "81d9b7f8f1b3fd11e43394bc6f1c14d8bced8d8abd7ba4d2286380584dc50e2c"
  }
 }
