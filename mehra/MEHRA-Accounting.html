@@ -7566,7 +7566,7 @@ const st=document.createElement('style');st.textContent=`#dlg:not(.acw) .acw-sec
 #dlg.acw .acw-sec{grid-column:1/-1;margin-top:8px;padding:6px 10px;border-left:4px solid #b8902f;background:rgba(184,144,47,.12);font-weight:700;font-size:13px;letter-spacing:.06em;text-transform:uppercase}
 #dlg.acw [name="tot"]{font-weight:700;font-size:16px;border:2px solid #b8902f}
 #dlg.acw [name="amt"],#dlg.acw [name="vat"],#dlg.acw [name="tot"]{text-align:right}`;document.head.appendChild(st);
-const SEC=[['Bill details',['no','date','sdate','due','type','mode','terms','dnref']],['Supplier',['party','trn','addr','cem','rep','mob','email']],['Account entry',['lines','desc','ct']],['Tax and total',['vatx','ptr','rec','amt','vat','tot','status','pd']]];
+const SEC=[['Bill details',['no','date','sdate','due','type','mode','terms','dnref']],['Supplier',['party','trn','addr','cem','rep','mob','email']],['Account entry',['lines','desc','xexp','ct']],['Tax and total',['vatx','ptr','rec','amt','vat','tot','status','pd']]];
 function pro(){const d=document.getElementById('dlg'),f=d&&d.querySelector('form');if(!f||!d.classList.contains('acw')||f.dataset.pro)return;f.dataset.pro=1;
  const cell=n=>[...f.children].find(c=>c.querySelector('[name="'+n+'"]'));
  let o=1;const head=f.querySelector(':scope>h3');if(head)head.style.order=0;
