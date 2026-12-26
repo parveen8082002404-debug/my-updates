@@ -71,6 +71,78 @@ function validateSettings(s){
  return '';
 }
 // Cross-record controls, evaluated before any database mutation.
+// Masters stay linked like Tally: a rename updates every voucher, and a used master cannot be deleted.
+function masterLinks(col,kind,data,D){
+ const M=['clients','suppliers','ledgers'],out={changes:{}};if(!M.includes(col))return out;
+ const n=v=>String(v??'').trim().toLowerCase();
+ const COMMON=['invoices','receipts','payments','notes','expenses','cheques','recurring','quotations','salesorders','purchaseorders','deliverynotes','receiptnotes','rejectionsin','rejectionsout','materialin','materialout','journal'];
+ const side=c=>['receipts','quotations','salesorders','deliverynotes','rejectionsin'].includes(c)?'clients':['payments','expenses','purchaseorders','receiptnotes','rejectionsout'].includes(c)?'suppliers':'';
+ const rowSide=(c,r)=>c==='invoices'?(String(r.type||'').startsWith('Sales')?'clients':'suppliers'):c==='cheques'?(String(r.type||'').startsWith('Received')?'clients':'suppliers'):side(c);
+ // returns a changed copy of r if it uses the old name, otherwise null
+ const swap=(c,r,old,nu,id)=>{let x=null;const set=(k,v)=>{x=x||{...r};x[k]=v};const s=rowSide(c,r);
+  const partyOk=col==='ledgers'||!s||s===col;
+  for(const k of ['party','payee','client','supplier'])if(partyOk&&(n(r[k])===old||(id!=null&&r[k+'Id']===id)))set(k,nu);
+  for(const k of ['dr','cr'])if(n(r[k])===old||(id!=null&&r[k+'Id']===id))set(k,nu);
+  if(col==='ledgers'){for(const k of ['sled','acct'])if(n(r[k])===old)set(k,nu);
+   if(c==='invoices'&&r.lines){try{const str=typeof r.lines==='string',L=str?JSON.parse(r.lines):JSON.parse(JSON.stringify(r.lines));let hit=0;
+     if(r.mode==='Accounting-wise')for(const l of L.rows||[])if(n(l.desc)===old){l.desc=nu;hit=1}
+     if(hit)set('lines',str?JSON.stringify(L):L)}catch(e){}}}
+  return x};
+ // the party's own automatic ledger is the same account, not a clash
+ const twins=o=>{const g=n(o.grp),m=col==='ledgers'?(g==='sundry debtors'?'clients':g==='sundry creditors'?'suppliers':''):'ledgers';
+  const want=col==='clients'?'sundry debtors':col==='suppliers'?'sundry creditors':'';
+  return (D[m]||[]).filter(x=>n(x.name)===n(o.name)&&(!want||n(x.grp)===want)).map(x=>[m,x])};
+ const otherHas=(name,o)=>{const skip=new Set([o,...twins(o).map(t=>t[1])].map(x=>x));return M.some(m=>(D[m]||[]).some(x=>n(x.name)===name&&!skip.has(x)))};
+ const used=(old)=>COMMON.concat('jobs').filter(c=>(D[c]||[]).some(r=>swap(c,r,old,'\u0000')));
+ const byId=new Map((D[col]||[]).map(r=>[String(r._id),r]));
+ if(kind==='put'){
+  for(const r of data){const o=byId.get(String(r._id));if(!o)continue;const old=n(o.name),nu=String(r.name??'').trim();
+   if(!old||!nu||String(o.name)===nu)continue;const tw=twins(o);if(!used(old).length&&!tw.length)continue;
+   if(n(nu)!==old&&otherHas(n(nu),o))return {err:'"'+nu+'" already exists. Renaming would mix the two accounts.'};
+   if(otherHas(old,o))return {err:'"'+o.name+'" is also used by another client, supplier or ledger, so it cannot be renamed safely.'};
+   for(const [m,x] of tw)out.changes[m]=(out.changes[m]||[]).concat({...x,name:nu});
+   for(const c of COMMON.concat('jobs'))for(const row of (out.changes[c]?D[c].map(a=>out.changes[c].find(b=>b._id===a._id)||a):D[c]||[])){
+    const x=swap(c,row,old,nu,o._id);if(!x)continue;out.changes[c]=(out.changes[c]||[]).filter(b=>b._id!==x._id).concat(x)}
+  }
+ }else{
+  const gone=kind==='del'?data.map(x=>byId.get(String(x))).filter(Boolean):(D[col]||[]).filter(o=>!data.some(r=>String(r._id)===String(o._id)));
+  for(const o of gone){const old=n(o.name);if(!old||otherHas(old,o))continue;const hit=used(old);
+   if(hit.length)return {err:'"'+o.name+'" is used in '+hit.join(', ')+'. Delete or move those entries first.'}}
+ }
+ return out}
+// Every voucher posts to a real account and carries the permanent ID of each account it uses.
+const lkey=v=>String(v??'').trim().toLowerCase();
+const SYSACC=new Set(['cash','cash a/c','cash-in-hand','cash in hand','bank','accounts receivable','accounts payable','sales','salaries','expenses','vat payable','vat receivable','capital','drawings','fixed assets','leave salary expense','gratuity expense','salaries payable','output vat 5%','input vat 5% (recoverable)','output vat - reverse charge (imported services)','input vat - reverse charge (recoverable)','output vat - import of goods (customs)','input vat - import of goods (recoverable)','vat on advances (adjustment)','vat payable - fta']);
+const findAcc=(D,name,order)=>{const k=lkey(name);if(!k)return null;for(const m of order||['ledgers','clients','suppliers','employees']){const x=(D[m]||[]).find(a=>lkey(a.name)===k);if(x)return x}return null};
+function unknownAccount(col,kind,data,D){
+ if(kind==='put'&&col==='invoices'){const old=new Map((D.invoices||[]).map(r=>[String(r._id),r]));
+  for(const r of data){const v=lkey(r.party),sale=String(r.type||'').startsWith('Sales'),o=old.get(String(r._id));
+   if(!v||(o&&lkey(o.party)===v)||findAcc(D,v,[sale?'clients':'suppliers','ledgers'])||(D.invoices||[]).some(i=>lkey(i.party)===v&&String(i.type||'').startsWith('Sales')===sale))continue;
+   // counter bills create the customer account themselves, so billing never stops
+   if(sale&&r.job==='Restaurant POS'){const c={_id:crypto.randomBytes(8).toString('hex'),name:String(r.party).trim()};D.clients.push(c);dbPut('clients',[c]);continue}
+   return '"'+String(r.party).trim()+'" is not a '+(sale?'client':'supplier')+' yet. Create the '+(sale?'client':'supplier')+' first, then save.'}
+  return ''}
+ if(kind!=='put'||!['journal','receipts','payments'].includes(col))return '';
+ const old=new Map((D[col]||[]).map(r=>[String(r._id),r]));
+ for(const r of data){const o=old.get(String(r._id));
+  for(const k of col==='journal'?['dr','cr']:['party']){const v=lkey(r[k]);
+   if(!v||(o&&lkey(o[k])===v)||SYSACC.has(v)||findAcc(D,v))continue;
+   if(col!=='journal'&&(D.invoices||[]).some(i=>lkey(i.party)===v))continue;
+   return '"'+String(r[k]).trim()+'" is not an account yet. Create it first (ledger, client or supplier), then save this entry.'}}
+ return ''}
+function linkIds(D,only){
+ const changed={};
+ const put=(c,r,k,v)=>{if(v===undefined){if(r[k]===undefined)return;delete r[k]}else{if(r[k]===v)return;r[k]=v}(changed[c]=changed[c]||new Set()).add(r)};
+ for(const c of ['invoices','receipts','payments','notes','expenses','cheques','journal','quotations','salesorders','purchaseorders','deliverynotes','receiptnotes'])for(const r of only?(only.col===c?only.rows:[]):D[c]||[]){
+  const type=String(r.type||''),sale=['receipts','quotations','salesorders','deliverynotes'].includes(c)||(c==='invoices'&&type.startsWith('Sales'))||(c==='cheques'&&type.startsWith('Received'));
+  const order=sale?['clients','ledgers','suppliers','employees']:['suppliers','ledgers','clients','employees'];
+  if(c==='journal'){for(const k of ['dr','cr'])put(c,r,k+'Id',findAcc(D,r[k])?._id??(SYSACC.has(lkey(r[k]))?'std:'+lkey(r[k]):undefined))}
+  else put(c,r,'partyId',findAcc(D,r.party||r.payee,order)?._id);
+  if(c==='invoices')put(c,r,'sledId',findAcc(D,r.sled,['ledgers'])?._id);
+  if(['receipts','payments','notes'].includes(c)){const m=r.inv?(D.invoices||[]).filter(i=>lkey(i.no)===lkey(r.inv)&&lkey(i.party)===lkey(r.party)):[];put(c,r,'linkInvId',m.length===1?m[0]._id:undefined)}
+ }
+ const list=only?[]:Object.entries(changed);if(list.length)tx(()=>{for(const [c,set] of list)dbPut(c,[...set])});
+}
 function validateWorkflow(col,kind,data,D){
  const norm=v=>String(v??'').trim().toLowerCase();
  const date=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
@@ -230,6 +302,43 @@ const strong=p=>typeof p=='string'&&p.length>=MINPW()&&p.length<=128&&/[A-Za-z]/
 const okName=n=>typeof n=='string'&&/^[A-Za-z0-9._ -]{3,30}$/.test(n.trim());
 const mk=(u,p,role,must)=>{const s=crypto.randomBytes(16).toString('hex');return{u,s,h:hashV2(p,s),role,must:!!must}};
 const firstAdmin=()=>{const pw=crypto.randomBytes(12).toString('base64url');console.log('\n=====================================================\n FIRST RUN. Sign in with:  admin   /   '+pw+'\n Shown only once - write it down. You must choose your own password at first sign-in.\n=====================================================\n');return mk('admin',pw,'admin',true)};
+// Synchronize debtor/creditor ledger names with the matching party master, without duplicating financial balances.
+const partyKey=v=>String(v??'').trim().toLowerCase();
+const partyControlNames=new Set(['accounts receivable','accounts payable','trade receivables','trade payables','sundry debtors','sundry creditors','debtors control','creditors control','accounts receivable control','accounts payable control']);
+function partyMasterAdds(ledgers,state){
+ const out={clients:[],suppliers:[]},key=v=>String(v??'').trim().toLowerCase();
+ const seen=Object.fromEntries(Object.keys(out).map(c=>[c,new Set((state[c]||[]).map(x=>key(x.name)))]));
+ for(const l of ledgers){
+  const c=key(l.grp)==='sundry debtors'?'clients':key(l.grp)==='sundry creditors'?'suppliers':null;
+  const name=String(l.name??'').trim(),k=key(name);if(!c||!k||partyControlNames.has(k)||seen[c].has(k))continue;
+  const r={_id:crypto.randomBytes(16).toString('hex'),name,status:'Active'};
+  for(const f of ['trn','addr','phone','email','terms','mob','rep','emirate'])if(l[f]!=null&&String(l[f]).trim())r[f]=String(l[f]).trim();
+  if(l.note!=null&&String(l.note).trim())r.notes=String(l.note).trim();
+  seen[c].add(k);out[c].push(r);
+ }
+ return out;
+}
+// Create a zero-opening ledger only for unambiguous parties without an existing ledger.
+function partyLedgerAdds(clients,suppliers,state){
+ const out=[],key=partyKey,existing=new Set((state.ledgers||[]).map(l=>key(l.name)));
+ const cli=new Set((state.clients||[]).concat(clients).map(r=>key(r.name)));
+ const sup=new Set((state.suppliers||[]).concat(suppliers).map(r=>key(r.name)));
+ for(const i of state.invoices||[]){const name=key(i.party);if(name)(String(i.type||'').startsWith('Sales')?cli:sup).add(name)}
+ for(const [rs,g,obt,other] of [[clients,'Sundry Debtors','Dr',sup],[suppliers,'Sundry Creditors','Cr',cli]]){
+  for(const r of rs){const name=String(r.name??'').trim(),n=key(name);if(!n||existing.has(n)||other.has(n)||partyControlNames.has(n))continue;
+   const l={_id:crypto.randomBytes(16).toString('hex'),name,grp:g,ob:0,obt};
+   for(const f of ['trn','addr','phone','email','terms','mob','rep','emirate'])if(r[f]!=null&&String(r[f]).trim())l[f]=String(r[f]).trim();
+   if(r.notes!=null&&String(r.notes).trim())l.note=String(r.notes).trim();existing.add(n);out.push(l);
+  }
+ }
+ return out;
+}
+function partyLinks(col,kind,data,state){
+ if(kind==='del')return {};
+ if(col==='ledgers')return partyMasterAdds(data,state);
+ if(col==='clients'||col==='suppliers')return {ledgers:partyLedgerAdds(col==='clients'?data:[],col==='suppliers'?data:[],state)};
+ return {};
+}
 // ---- SQLite storage. One table per collection (id + the row as JSON), plus users and key/value (settings, cfg). ----
 // ---- Multi-company: every company has its own folder (own database, users, backups, logo, audit trail). The first company stays in this folder. ----
 let db,tx,idOf,dbPut,dbDel,dbAll,putMeta,D,kvGet,PORT,SUP,BRD,ICO,save,BKD,BKRE,AUDH,AUD,ALF,AL,sh,desc,diff,snap,BK2,copy2,bk,armBk,FACE,saveFace,NOFACE,DBF,F,soon;let CURIP='',AUX=null,CUR='main',POS_AUDIT_STRICT=false,resetAudit;
@@ -289,6 +398,15 @@ const AUD=(u,a,d,col,rid,bf,af,t8)=>{try{const X=AUX;AUX=null;if(col===undefined
 const ALF=path.join(DIRX,'activity.log');
 const AL=(user,act,detail)=>{AUD(user,act,detail);try{fs.appendFileSync(ALF,JSON.stringify({t:new Date().toISOString(),u:user,a:act,d:String(detail||'').slice(0,1500)})+'\n')}catch(e){}};
 try{if(!db.prepare('SELECT 1 FROM audit LIMIT 1').get()&&fs.existsSync(ALF)){db.exec('BEGIN');fs.readFileSync(ALF,'utf8').split('\n').filter(Boolean).slice(-20000).forEach(l=>{try{const x=JSON.parse(l);AUD(x.u,'[legacy] '+x.a,x.d,'','',null,null,x.t)}catch(e){}});db.exec('COMMIT')}}catch(e){try{db.exec('ROLLBACK')}catch(x){}AUDP=null}   // one-time import of the old activity.log
+// One-time per-company backfill for ledgers that existed before party-master linking.
+if(!kvGet('partyMasterLinkV2')){
+ const added=partyMasterAdds(D.ledgers,D),strict=POS_AUDIT_STRICT;
+ added.ledgers=partyLedgerAdds(D.clients.concat(added.clients),D.suppliers.concat(added.suppliers),D);POS_AUDIT_STRICT=true;
+ try{tx(()=>{for(const [c,rs] of Object.entries(added)){if(rs.length)dbPut(c,rs);for(const r of rs)AUD('system','linked existing ledger to '+c,r.name,c,r._id,null,r)}
+  db.prepare("INSERT INTO kv(k,v) VALUES('partyMasterLinkV2',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v").run('true');
+ });for(const [c,rs] of Object.entries(added))D[c]=D[c].concat(rs)
+ }catch(e){AUDP=null;throw e}finally{POS_AUDIT_STRICT=strict}
+}
 const sh=v=>{let t=typeof v=='object'&&v!==null?JSON.stringify(v):String(v==null?'':v);return t.length>60?t.slice(0,60)+'...':t};
 const desc=r=>sh(r&&(r.name||r.no||r.party||r.ref||r.emp||r.title||r._id));
 const diff=(o,n)=>{o=o||{};n=n||{};const k=new Set([...Object.keys(o),...Object.keys(n)]),out=[];k.forEach(f=>{if(f=='_id')return;if(JSON.stringify(o[f])!==JSON.stringify(n[f]))out.push(f+': '+sh(o[f])+' -> '+sh(n[f]))});return out.slice(0,25).join('; ')};
@@ -884,6 +1002,7 @@ const handler=async(q,s)=>{
   try{tx(()=>{for(const c of COLS){db.exec('DELETE FROM "'+c+'"');dbPut(c,staged[c])}putMeta(db,{...D,settings:st});AUD(u.u,'RESTORED company data','Pre-restore backup: '+backupName,'settings','restore',null,{counts:Object.fromEntries(COLS.map(c=>[c,staged[c].length]))})})}catch(e){resetAudit();throw e}finally{POS_AUDIT_STRICT=false}
   COLS.forEach(c=>D[c]=staged[c]);D.settings=st;Object.keys(T).forEach(t=>{if(T[t].co===CUR&&t!==q.headers['x-token'])delete T[t]});soon();return send(s,200,{backup:backupName});
  }
+ if(q.url=='/api/op'||q.url=='/api/db')linkIds(D);
  if(q.url=='/api/op'){soon();const{col,kind,data}=b;
   if(col=='settings'&&kind=='auditadd'){                        // any signed-in user adds to the change history; the name comes from the sign-in
    const t=x=>String(x==null?'':x).slice(0,200),add=(Array.isArray(data)?data:[]).slice(0,500).filter(e=>e&&typeof e=='object').map(e=>({t:new Date().toISOString(),u:u.u,c:t(e.c),a:t(e.a),n:t(e.n),ch:(Array.isArray(e.ch)?e.ch:[]).slice(0,12).map(t)}));
@@ -960,6 +1079,9 @@ const handler=async(q,s)=>{
   if(kind!=='del'&&col==='expenses')for(const r of data){const old=D.expenses.find(x=>String(x._id)===String(r._id)),paid=r.pay!=='Pending'&&r.pay!=='Cheque';if(paid){r.pd=r.pd||((old&&(old.pay==='Pending'||old.pay==='Cheque'))?posToday():old?.pd||r.date);if(!posDate(r.pd)||r.pd<r.date)return send(s,400,{err:'Expense payment date cannot precede expense date'});}else delete r.pd;}
   if(kind!=='del'&&col==='payroll')for(const r of data){const old=D.payroll.find(x=>String(x._id)===String(r._id));r.salaryDivisor=old&&old.month===r.month&&old.salaryDivisor?old.salaryDivisor:payrollDivisor(r,D.settings);if(r.paid==='Paid'){r.pd=r.pd||old?.pd||((r.month+'-01'>posToday())?r.month+'-01':posToday());if(!posDate(r.pd))return send(s,400,{err:'Invalid payroll payment date'});}else delete r.pd;}
   const workflowError=validateWorkflow(col,kind,data,D);if(workflowError)return send(s,400,{err:workflowError});
+  const noAcc=unknownAccount(col,kind,data,D);if(noAcc)return send(s,400,{err:noAcc});
+  if(kind!=='del'&&Array.isArray(data))linkIds(D,{col,rows:data});
+  const master=masterLinks(col,kind,data,D);if(master.err)return send(s,400,{err:master.err});
   const ch=[];
   const BC=[D.settings.booksClosed,D.settings.f_lock].filter(Boolean).sort().pop()||'';
   if(BC&&['payroll','expenses'].includes(col)){
@@ -1011,6 +1133,8 @@ const handler=async(q,s)=>{
   }
   // Stage changes, then commit the rows and chained audit entries together.
   const previous=D[col],next=previous.slice(),index=new Map(previous.map((r,i)=>[String(r._id),i])),log=[];
+  const after={...D};for(const [c,rs] of Object.entries(master.changes)){const m=new Map(rs.map(r=>[r._id,r]));after[c]=D[c].map(r=>m.get(r._id)||r)}
+  const linked=partyLinks(col,kind,data,after);
   const record=(action,detail,rid,bf,af)=>{AUD(u.u,action,detail,col,rid,bf,af);if(data.length<=30)log.push({t:new Date().toISOString(),u:u.u,a:action,d:String(detail).slice(0,1500)})};
   POS_AUDIT_STRICT=true;
   try{tx(()=>{
@@ -1032,11 +1156,15 @@ const handler=async(q,s)=>{
     for(const r of data)if(r._id==null)r._id=crypto.randomBytes(8).toString('hex');
     db.exec('DELETE FROM "'+col+'"');dbPut(col,data);
    }
+   for(const [c,rs] of Object.entries(master.changes)){dbPut(c,rs);for(const r of rs)AUD(u.u,'renamed in '+c,r.no||r.name||r._id,c,r._id,D[c].find(x=>x._id===r._id),r)}
+   for(const [c,rs] of Object.entries(linked)){if(rs.length)dbPut(c,rs);for(const r of rs)AUD(u.u,'linked ledger to '+c,r.name,c,r._id,null,r)}
    if(data.length>30){const summary=kind+' '+col+': '+data.length+' rows';AUD(u.u,'bulk '+kind+' '+col,summary,col,'',null,{count:data.length});log.push({t:new Date().toISOString(),u:u.u,a:'bulk '+kind+' '+col,d:summary})}
   })}catch(e){resetAudit();throw e}finally{POS_AUDIT_STRICT=false}
   const removed=new Set(kind==='del'?data.map(String):[]);D[col]=kind==='put'?next:kind==='replace'?data:previous.filter(r=>!removed.has(String(r._id)));
   if(log.length)try{fs.appendFileSync(ALF,log.map(x=>JSON.stringify(x)).join('\n')+'\n')}catch(e){}
-  return send(s,200,{rows:rows(col,adm)})}
+  const updates={};for(const [c,rs] of Object.entries(linked)){if(rs.length){D[c]=D[c].concat(rs);if(adm||!ADMC.includes(c))updates[c]=rows(c,adm)}}
+  for(const c of Object.keys(master.changes)){D[c]=after[c];if(adm||!ADMC.includes(c))updates[c]=rows(c,adm)}
+  return send(s,200,{rows:rows(col,adm),updates})}
  if(q.url=='/api/ai-setup'){                                      // AI model settings: Ollama running? which models are on this PC? which one MEHRA uses
   if(b.a=='key'){if(!adm)return send(s,403,{err:'Only an admin can change the Claude key.'});const k=String(b.key||'').trim();
    if(!/^sk-ant-[A-Za-z0-9_-]{20,300}$/.test(k))return send(s,400,{err:'That does not look like a Claude key. It should start with sk-ant-'});

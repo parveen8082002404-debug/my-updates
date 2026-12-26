@@ -1,9 +1,9 @@
 {
  "app": "mehra",
- "version": "7.00",
- "notes": "superupgraded",
+ "version": "8.0",
+ "notes": "linked everthing",
  "files": {
-  "MEHRA-Accounting.html": "2288d8468a1f38934d7f39404313c6696e0751a41f90a5522d1a89841c5108e4",
-  "server.js": "ca506d444aadde5ac75397f11c04a4135ee4a2e54a6b3da54669975b62a8f9c0"
+  "MEHRA-Accounting.html": "5a8a605677b32db941660826bc4d906526be79e0012d632bbdf281766082ba63",
+  "server.js": "46b6d12797b0636a8d6dfd36310d2eb8252cacc7208a0161d62499ab1e82ac67"
  }
 }

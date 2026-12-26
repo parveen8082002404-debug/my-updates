@@ -781,6 +781,8 @@ async function op(col,kind,data){
  else if(kind=='put')data.forEach(r=>{const i=DB[col].findIndex(x=>x._id==r._id);i<0?DB[col].push(r):DB[col][i]=r});
  else if(kind=='del')DB[col]=DB[col].filter(x=>!data.includes(x._id));
  else DB[col]=data;
+ if(col==='ledgers'&&kind!=='del'){const key=v=>String(v??'').trim().toLowerCase();for(const l of data){const c=key(l.grp)==='sundry debtors'?'clients':key(l.grp)==='sundry creditors'?'suppliers':null,name=String(l.name??'').trim();if(!c||!name||['accounts receivable','accounts payable','trade receivables','trade payables','sundry debtors','sundry creditors','debtors control','creditors control','accounts receivable control','accounts payable control'].includes(key(name))||(DB[c]||[]).some(x=>key(x.name)===key(name)))continue;const r={_id:uid(),name,status:'Active'};for(const f of ['trn','addr','phone','email','terms','mob','rep','emirate'])if(l[f]!=null&&String(l[f]).trim())r[f]=String(l[f]).trim();if(l.note!=null&&String(l.note).trim())r.notes=String(l.note).trim();(DB[c]||(DB[c]=[])).push(r)}}
+ if(['clients','suppliers'].includes(col)&&kind!=='del'){const key=v=>String(v??'').trim().toLowerCase(),sup=col==='suppliers',other=sup?'clients':'suppliers';for(const r of data){const name=String(r.name??'').trim(),n=key(name);if(!n||(DB.ledgers||[]).some(l=>key(l.name)===n)||(DB[other]||[]).some(l=>key(l.name)===n)||(DB.invoices||[]).some(i=>key(i.party)===n&&isS(i)===sup))continue;const l={_id:uid(),name,grp:sup?'Sundry Creditors':'Sundry Debtors',ob:0,obt:sup?'Cr':'Dr'};for(const f of ['trn','addr','phone','email','terms','mob','rep','emirate'])if(r[f]!=null&&String(r[f]).trim())l[f]=String(r[f]).trim();(DB.ledgers||(DB.ledgers=[])).push(l)}}
  save()}
 function loginUI(msg){$('#nav').innerHTML='';
  const ts=window.CSS&&CSS.supports&&CSS.supports('-webkit-text-security','disc'),nof='autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" readonly onfocus="this.removeAttribute(\'readonly\')"';
@@ -854,13 +856,18 @@ function names(kind){const c=new Set(),a=x=>x&&c.add(String(x).trim());
  if(kind!='cli'){DB.suppliers.forEach(x=>a(x.name));DB.invoices.filter(x=>!isS(x)).forEach(x=>a(x.party));DB.expenses.forEach(x=>a(x.party))}
  (DB.ledgers||[]).forEach(x=>a(x.name));
  return [...c].sort()}
+function partyNames(kind){const sup=kind==='sup',g=sup?'Sundry Creditors':'Sundry Debtors',m=new Map(),add=x=>{const n=String(x||'').trim(),k=n.toLowerCase();if(n&&!m.has(k))m.set(k,n)};
+ const controls=new Set(['accounts receivable','accounts payable','trade receivables','trade payables','sundry debtors','sundry creditors','debtors control','creditors control','accounts receivable control','accounts payable control']);
+ (sup?DB.suppliers:DB.clients).forEach(x=>add(x.name));(DB.ledgers||[]).filter(x=>x.grp===g&&!controls.has(String(x.name||'').trim().toLowerCase())).forEach(x=>add(x.name));
+ (DB.invoices||[]).filter(x=>isS(x)!==sup).forEach(x=>add(x.party));return [...m.values()].sort((a,b)=>a.localeCompare(b))}
 function sg(k,r){
  if(cur=='receipts'&&k=='party')return names('cli');
  if(cur=='payments'&&k=='party')return names('sup');
  if(cur=='receipts'&&k=='inv')return DB.invoices.filter(x=>isS(x)&&x.status!='Paid'&&x.no).map(x=>x.no);
  if(cur=='payments'&&k=='inv')return DB.invoices.filter(x=>!isS(x)&&x.status!='Paid'&&x.no).map(x=>x.no);
  if(cur=='journal'&&(k=='dr'||k=='cr'))return ['Cash','Bank','Accounts receivable','Accounts payable','Sales','Salaries','Expenses','VAT payable','VAT receivable','Capital','Drawings','Fixed assets'].concat(names('all')).filter((x,i,a)=>a.indexOf(x)==i);
- if(cur=='invoices'&&k=='party')return names(String(r.type).startsWith('Bill')?'sup':'cli');
+ if(cur=='invoices'&&k=='party')return partyNames(String(r.type).startsWith('Bill')?'sup':'cli');
+ if(['quotations','recurring'].includes(cur)&&k=='party')return partyNames('cli');
  if(cur=='expenses'&&k=='party')return names('sup');
  if(cur=='notes'&&k=='party')return names('all');
  if(cur=='notes'&&k=='inv')return DB.invoices.map(x=>x.no).filter(Boolean);
@@ -868,7 +875,7 @@ function sg(k,r){
  if(cur=='cheques'&&k=='ref')return DB.invoices.filter(x=>x.status!='Paid'&&x.no).map(x=>x.no);
  if(cur=='clients'&&k=='svc')return Array.from(new Set((DB.clients||[]).map(x=>x.svc).filter(Boolean).concat((DB.inventory||[]).filter(x=>x.kind=='Service').map(x=>x.item).filter(Boolean))));
  return null}
-function invType(s){const d=$('#dl_party');if(d)d.innerHTML=names(s.value.startsWith('Bill')?'sup':'cli').map(x=>`<option value="${E(x)}">`).join('')}
+function invType(s){const d=$('#dl_party');if(d)d.innerHTML=partyNames(s.value.startsWith('Bill')?'sup':'cli').map(x=>`<option value="${E(x)}">`).join('')}
 function autoTrn(el){const f=el.form,d=x=>String(x||'').replace(/\D/g,''),t=d(el.value);if(!t)return;const bill=String(f.type.value).startsWith('Bill'),c=(bill?DB.suppliers:DB.clients).find(x=>d(x.trn)==t)||(bill?DB.clients:DB.suppliers).find(x=>d(x.trn)==t);const pv=c?null:(DB.invoices||[]).filter(r=>String(r.type||'').startsWith('Bill')==bill&&d(r.trn)==t).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')))[0];if(pv){f.party.value=pv.party||'';f.addr.value=pv.addr||'';autoInv(f.party);return}if(!c){say('No '+(bill?'supplier':'client')+' found with this VAT TRN. Type the name and address once, then save this client in Clients & contracts so it fills automatically next time.');return}f.party.value=c.name||'';f.addr.value=c.addr||'';autoInv(f.party)}
 function autoInv(el){const f=el.form,c=DB.clients.find(x=>x.name==el.value&&x.status!='Ended');if(!c)return;if(!+f.amt.value)f.amt.value=c.val||'';if(!f.desc.value)f.desc.value=(c.svc||'')+' - '+(c.site||'')+' - '+ym()}
 function payParty(el){const r=cur=='receipts',d=$('#dl_inv');if(d)d.innerHTML=DB.invoices.filter(x=>isS(x)==r&&x.status!='Paid'&&x.no&&(!el.value||x.party==el.value)).map(x=>`<option value="${E(x.no)}">`).join('')}
@@ -1674,17 +1681,23 @@ function rs(f){const file=f.files&&f.files[0];if(!file)return;const r=new FileRe
  const LEDF={journal:['dr','cr'],expenses:['party','cat'],payments:['party'],receipts:['party'],invoices:['party']};
  const isNew=v=>{const k=String(v||'').trim().toLowerCase();return k&&!names('all').some(x=>x.toLowerCase()==k)};
  function addOpt(f,name){
-  if(f.tagName=='SELECT'){if(![...f.options].some(o=>o.value==name)){let g=[...f.querySelectorAll('optgroup')].find(x=>x.label=='Ledgers');if(f.name=='cat'&&!g){g=document.createElement('optgroup');g.label='Ledgers';f.appendChild(g)}const o=new Option(name,name);(g||f).appendChild(o)}}
-  else document.querySelectorAll('#dlg datalist').forEach(d=>{if(![...d.options].some(o=>o.value==name))d.appendChild(new Option(name,name))});
+  if(f.tagName=='SELECT'){if(![...f.options].some(o=>o.value==name)){let g=[...f.querySelectorAll('optgroup')].find(x=>x.label=='Ledgers'||x.label=='Expense ledgers');if(f.name=='cat'&&!g){g=document.createElement('optgroup');g.label='Ledgers';f.appendChild(g)}const o=new Option(name,name);(g||f).appendChild(o)}}
+  else if(f.list&&name&&![...f.list.options].some(o=>o.value==name))f.list.appendChild(new Option(name,name));
   f.value=name;f.dispatchEvent(new Event('change',{bubbles:true}))}
  window.newLedFor=function(field,pre){
   const f=$('#dlg').querySelector('[name="'+field+'"]');if(!f)return;
   let d=$('#dlg2');if(!d){d=document.createElement('dialog');d.id='dlg2';document.body.appendChild(d)}
   const og=(lb,a)=>`<optgroup label="${lb}">${a.map(x=>`<option ${x=='Other Current Assets'?'selected':''}>${E(x)}</option>`).join('')}</optgroup>`;
   d.innerHTML=`<form method="dialog" onsubmit="return false"><h3>Ledger creation</h3><label>Ledger name<input name="name" value="${E(pre||'')}" autocomplete="off"></label><label>Phone<input name="phone"></label><label>Email<input name="email"></label><label>VAT TRN<input name="trn"></label><label>Address<input name="addr"></label><label>Emirate<select name="emirate"><option></option>${['Abu Dhabi','Dubai','Sharjah','Ajman','Umm Al Quwain','Ras Al Khaimah','Fujairah'].map(x=>`<option>${x}</option>`).join('')}</select></label><label>Under group<select name="grp" onchange="ledGrp(this)">${og('LIABILITIES',BSL)}${og('ASSETS',BSA)}${og('INCOME & EXPENSE (profit & loss)',window.PLX||[])}</select></label><label>Opening balance<input name="ob" type="number" step="any" value="0"></label><label>Opening balance is<select name="obt"><option>Dr</option><option>Cr</option></select></label><label>Payment terms<input name="terms"></label><label>Notes<input name="note"></label><div class="a"><button type="button" onclick="dlg2.close()">Cancel</button><button type="button" class="p" id="ledOk">Create ledger</button></div></form>`;
-  d.showModal();const fm=d.querySelector('form');ledGrp(fm.grp);fm.name.focus();
+  d.showModal();const fm=d.querySelector('form');
+  const t=$('#dlg').querySelector('[name="type"]');
+  const suggested=field==='party'?(cur==='invoices'?(String(t&&t.value||'').startsWith('Bill')?'Sundry Creditors':'Sundry Debtors'):cur==='receipts'?'Sundry Debtors':(cur==='payments'||cur==='expenses')?'Sundry Creditors':null):field==='cat'&&cur==='expenses'?'Direct Expenses':null;
+  if(suggested&&[...fm.grp.options].some(o=>o.value===suggested))fm.grp.value=suggested;
+  ledGrp(fm.grp);fm.name.focus();
   const save=async()=>{const n=fm.name.value.trim();
    if(!n){await say('Enter a ledger name.');return}
+   if(field==='party'&&cur==='invoices'&&suggested&&fm.grp.value!==suggested){await say('Choose '+suggested+' for this invoice party. Create other ledger types in Ledger accounts.');return}
+   if(field==='cat'&&cur==='expenses'&&!['Direct Expenses','Indirect Expenses','Purchase Accounts'].includes(fm.grp.value)){await say('Choose an expense or purchase account for this expense category.');return}
    if((DB.ledgers||[]).some(x=>String(x.name||'').trim().toLowerCase()==n.toLowerCase())){await say('A ledger with this name already exists.');return}
    await op('ledgers','put',[{name:n,phone:fm.phone.value,email:fm.email.value,trn:fm.trn.value,addr:fm.addr.value,emirate:fm.emirate.value,grp:fm.grp.value,ob:fm.ob.value||0,obt:fm.obt.value,terms:fm.terms.value,note:fm.note.value}]);
    if(!(DB.ledgers||[]).some(x=>x.name==n))return;
@@ -1697,7 +1710,7 @@ function rs(f){const file=f.files&&f.files[0];if(!file)return;const r=new FileRe
   if(!LEDF[cur]||!ME||ME.role!='admin')return;
   const dg=$('#dlg'),rec=i<0?{...(pre||{})}:DB[cur][i]||{};
   LEDF[cur].forEach(k=>{const f=dg.querySelector('[name="'+k+'"]');if(!f)return;
-   if(f.tagName=='SELECT'&&k=='cat'){const L=(DB.ledgers||[]).map(x=>x.name).filter(Boolean);if(L.length){const g=document.createElement('optgroup');g.label='Ledgers';L.forEach(n=>g.appendChild(new Option(n,n)));f.appendChild(g);if(rec.cat&&L.includes(rec.cat))f.value=rec.cat}}
+   if(f.tagName=='SELECT'&&k=='cat'){const L=(DB.ledgers||[]).filter(x=>['Direct Expenses','Indirect Expenses','Purchase Accounts'].includes(x.grp)||x.name===rec.cat).map(x=>x.name).filter(Boolean);if(L.length){const g=document.createElement('optgroup');g.label='Expense ledgers';L.forEach(n=>g.appendChild(new Option(n,n)));f.appendChild(g);if(rec.cat&&L.includes(rec.cat))f.value=rec.cat}}
    const b=document.createElement('button');b.type='button';b.textContent='+ Create ledger';b.style.cssText='margin:4px 0 8px;padding:3px 10px';b.onclick=()=>newLedFor(k);
    (f.nextElementSibling&&f.nextElementSibling.tagName=='DATALIST'?f.nextElementSibling:f).insertAdjacentElement('afterend',b);
   });
@@ -6288,7 +6301,7 @@ function applyMode(){const d=$('#dlg'),sel=d&&d.querySelector('select[name="mode
   [...t.rows].forEach(r=>{[gi,qi].forEach(i=>{if(i>=0&&r.cells[i]&&r.cells[i].tagName)r.cells[i].style.display=ac?'none':''})});
   ekKeepAmounts(d,t,ac);
   const dl=box.querySelector('#ilDesc');if(dl){if(!dl.dataset.o)dl.dataset.o=dl.innerHTML;
-   dl.innerHTML=ac?[...new Set((DB.ledgers||[]).filter(l=>(window.PLX||[]).includes(l.grp)).map(l=>l.name).concat(isB?['Purchase A/c','Freight inward','Customs duty','Other direct expenses']:['Sales A/c','Service income','Other income','Freight outward']))].map(x=>`<option value="${e(x)}">`).join(''):dl.dataset.o}};
+   dl.innerHTML=ac?[...new Set((DB.ledgers||[]).filter(l=>(isB?['Purchase Accounts','Direct Expenses','Indirect Expenses']:['Sales Accounts','Direct Incomes','Indirect Incomes']).includes(l.grp)).map(l=>l.name).concat(isB?['Purchase A/c','Freight inward','Customs duty','Other direct expenses']:['Sales A/c','Service income','Other income','Freight outward']))].map(x=>`<option value="${e(x)}">`).join(''):dl.dataset.o}};
  tune();
  if(!box._mbpObs){box._mbpObs=new MutationObserver(()=>{obs.disconnect();try{tune()}finally{obs.observe(box,{childList:true})}});var obs=box._mbpObs;obs.observe(box,{childList:true})}
  box._mbpTune=tune}
@@ -6374,6 +6387,7 @@ MBP.ledgerCheck=function(sale,rowsIn){const bad=[],mk=[];
   if([...(DB.clients||[]),...(DB.suppliers||[])].some(c=>lc(c.name)==lc(nm))){bad.push('"'+nm+'" is a client / supplier, not an income or expense ledger.');return}
   const x=(DB.ledgers||[]).find(z=>lc(z.name)==lc(nm));
   if(x&&!PLX.includes(x.grp))bad.push('"'+nm+'" is a balance-sheet ledger ('+x.grp+'). For that, use a Journal entry; here use an income / expense ledger.');
+  else if(x&&!(sale?['Sales Accounts','Direct Incomes','Indirect Incomes']:['Purchase Accounts','Direct Expenses','Indirect Expenses']).includes(x.grp))bad.push('"'+nm+'" belongs to '+x.grp+'. Choose a '+(sale?'sales / income':'purchase / expense')+' ledger.');
   else if(!x&&!mk.some(z=>lc(z.name)==lc(nm)))mk.push({name:nm,grp:guess(nm,sale)})});
  return{bad,mk}};
 const _ok=ok;
@@ -6487,7 +6501,7 @@ function setup(i,pre){
   b.onclick=async()=>{const sale=String(ty&&ty.value||'').startsWith('Sales'),g=sale?SG[0]:PG[0];
    const nm=String(await prm('Name of the new '+(sale?'sales':'purchase')+' ledger (it will be created under '+g+')',sale?'Sales - ':'Purchase - ')||'').trim();if(!nm)return;
    const x=(DB.ledgers||[]).find(z=>lc(z.name)==lc(nm));
-   if(x&&!(window.PLX||[]).includes(x.grp)){await say('"'+nm+'" already exists as a '+x.grp+' ledger. Choose another name.');return}
+   if(x&&!(sale?SG:PG).includes(x.grp)){await say('"'+nm+'" already exists as a '+x.grp+' ledger. Choose another name.');return}
    if([...(DB.clients||[]),...(DB.suppliers||[])].some(c=>lc(c.name)==lc(nm))){await say('"'+nm+'" is a client / supplier name. Choose another name.');return}
    if(!x)await op('ledgers','put',[{name:nm,grp:g,ob:'0',obt:sale?'Cr':'Dr'}]);
    fill();sel.value=nm;if(![...sel.options].some(o=>o.value==nm)){sel.add(new Option(nm,nm));sel.value=nm}pvDraw(F)};
@@ -6505,8 +6519,8 @@ edit=function(i,pre){const r=_edit.apply(this,arguments);try{if(cur=='invoices')
 const _ok=ok;
 ok=async function(ev,i){
  if(cur=='invoices'){MBP._mkLed=null;const F=ev.target,m=F.querySelector('[name="mode"]'),sl=F.querySelector('[name="sled"]');
-  if(m&&m.value!=AW&&sl&&sl.value){const nm=sl.value,x=(DB.ledgers||[]).find(z=>lc(z.name)==lc(nm));
-   if(x&&!(window.PLX||[]).includes(x.grp)){await say('"'+nm+'" is a '+x.grp+' ledger. Choose a sales / purchase ledger.');return false}
+  if(m&&m.value!=AW&&sl&&sl.value){const nm=sl.value,x=(DB.ledgers||[]).find(z=>lc(z.name)==lc(nm)),ty=F.querySelector('[name="type"]'),sale=String(ty&&ty.value||'').startsWith('Sales');
+   if(x&&!(sale?SG:PG).includes(x.grp)){await say('"'+nm+'" is a '+x.grp+' ledger. Choose a sales / purchase ledger.');return false}
    if(!x){const ty=F.querySelector('[name="type"]'),sale=String(ty&&ty.value||'').startsWith('Sales');MBP._mkLed=[{name:nm,grp:sale?SG[0]:PG[0]}]}}}
  return _ok.call(this,ev,i)};
 
@@ -7975,17 +7989,23 @@ function stockLedger(D,t='9999-12-31',warn=()=>{}){
  }
  return {items:[...map.values()],events}
 }
+function byId(D){const m=new Map();['employees','suppliers','clients','ledgers'].forEach(k=>(D[k]||[]).forEach(x=>m.set(x._id,x.name)));
+ const out={...D},P=[['party','partyId']];for(const [c,f] of Object.entries({invoices:[...P,['sled','sledId']],receipts:P,payments:P,notes:P,expenses:P,cheques:[['payee','partyId']],journal:[['dr','drId'],['cr','crId']]}))
+  out[c]=(D[c]||[]).map(r=>{let x=r;for(const [k,i] of f){const v=m.get(r[i]);if(v&&v!==r[k]){if(x===r)x={...r};x[k]=v}}return x});return out}
+/* the standard accounts offered on the journal screen each belong to a fixed group, as in Tally */
+const STDG={'bank':'Bank Accounts','accounts receivable':'Sundry Debtors','accounts payable':'Sundry Creditors','sales':'Sales Accounts','salaries':'Indirect Expenses','expenses':'Indirect Expenses','vat payable':'Duties & Taxes','vat receivable':'Duties & Taxes','capital':'Capital Account','drawings':'Capital Account','fixed assets':'Fixed Assets','leave salary expense':'Indirect Expenses','gratuity expense':'Indirect Expenses','salaries payable':'Other Current Liabilities'};
 function build(D,vatApi={}){
+ D=byId(D);
  const acc=new Map(),entries=[],opening=[],alerts=[],ss=D.settings||{};
  const warn=s=>{if(!alerts.includes(s))alerts.push(s)};
  const findLedger=n=>list(D,'ledgers').find(l=>key(l.name)===key(n));
  const accFor=(n,g='Unclassified')=>{n=txt(n)||'Unspecified account';let k=key(n);const old=acc.get(k);if(old){if(old.g==='Unclassified'&&g!=='Unclassified')old.g=g;else if(g!=='Unclassified'&&old.g!==g)warn('Account "'+n+'" has conflicting classifications; using '+old.g+'.');return old}const rec={k,n,g:G.includes(g)?g:'Unclassified'};acc.set(k,rec);return rec};
  const roleSet=new Map();const role=(n,rc)=>{const k=key(n);if(!k)return;roleSet.set(k,(roleSet.get(k)||0)|(rc?1:2))};
  for(const r of list(D,'clients'))role(r.name,true);for(const r of list(D,'suppliers'))role(r.name,false);for(const r of list(D,'invoices'))role(r.party,sale(r));
- const party=(n,g)=>{n=txt(n)||'Unnamed party';const master=findLedger(n);if(roleSet.get(key(n))===3&&['Sundry Debtors','Sundry Creditors'].includes(g)){if(master&&Number(master.ob))warn('Dual-role party '+n+' has an unsplit opening ledger; reconcile its receivable and payable opening balances.');return accFor(n+(g==='Sundry Debtors'?' (receivable)':' (payable)'),g)}return accFor(n,master?master.grp:list(D,'clients').some(x=>key(x.name)===key(n))?'Sundry Debtors':list(D,'suppliers').some(x=>key(x.name)===key(n))?'Sundry Creditors':g)};
+ const party=(n,g)=>{n=txt(n)||'Unnamed party';const master=findLedger(n);if(master&&master.grp!==g&&!(['Sundry Debtors','Sundry Creditors'].includes(master.grp)&&['Sundry Debtors','Sundry Creditors'].includes(g)&&list(D,'clients').some(x=>key(x.name)===key(n))&&list(D,'suppliers').some(x=>key(x.name)===key(n))))warn('Party "'+n+'" has ledger group '+master.grp+' but is used as '+g+'. Review the ledger group before closing.');if(roleSet.get(key(n))===3&&['Sundry Debtors','Sundry Creditors'].includes(g)){if(master&&Number(master.ob))warn('Dual-role party '+n+' has an unsplit opening ledger; reconcile its receivable and payable opening balances.');return accFor(n+(g==='Sundry Debtors'?' (receivable)':' (payable)'),g)}return accFor(n,master?master.grp:list(D,'clients').some(x=>key(x.name)===key(n))?'Sundry Debtors':list(D,'suppliers').some(x=>key(x.name)===key(n))?'Sundry Creditors':g)};
  const cashMaster=list(D,'ledgers').find(l=>l.grp==='Cash-in-hand'&&/^(cash|cash a\/c|cash-in-hand|cash in hand)$/i.test(txt(l.name)));
  const cash=accFor(cashMaster?cashMaster.name:'Cash','Cash-in-hand');
- const actual=(n,kind)=>{const k=key(n);if(!k||['cash','cash a/c','cash-in-hand','cash in hand'].includes(k))return cash;const a=findLedger(n);if(a)return accFor(a.name,a.grp);if(acc.has(k))return acc.get(k);if(list(D,'clients').some(x=>key(x.name)===k))return party(n,'Sundry Debtors');if(list(D,'suppliers').some(x=>key(x.name)===k))return party(n,'Sundry Creditors');if(kind)return accFor(n,kind);warn('Journal or voucher account "'+n+'" is not classified. Create or correct its ledger.');return accFor(n)};
+ const actual=(n,kind)=>{const k=key(n);if(!k||['cash','cash a/c','cash-in-hand','cash in hand'].includes(k))return cash;const a=findLedger(n);if(a)return accFor(a.name,a.grp);if(acc.has(k))return acc.get(k);if(list(D,'clients').some(x=>key(x.name)===k))return party(n,'Sundry Debtors');if(list(D,'suppliers').some(x=>key(x.name)===k))return party(n,'Sundry Creditors');if(kind)return accFor(n,kind);const sg=STDG[k];if(sg)return accFor(n,sg);warn('Journal or voucher account "'+n+'" is not classified. Create or correct its ledger.');return accFor(n)};
  const bankClearing=()=>accFor('Unallocated card / bank clearing','Bank Accounts');
  const money=(r)=>{if(txt(r.acct))return actual(r.acct,'Bank Accounts');if(/card|bank|online|wallet|transfer|cheque/i.test(r.pay||'')){warn('Some non-cash payments have no bank account. They are shown under Unallocated card / bank clearing; reconcile before closing.');return bankClearing()}return cash};
  const isMoney=a=>['Cash-in-hand','Bank Accounts'].includes(a.g);
@@ -8402,6 +8422,125 @@ const _ok=ok;ok=async function(ev,i){const F=ev.target;if(cur!='invoices'||!F.qu
  for(const c of X)if(!c.n||!(c.a>0)){await say('Each expense line needs a ledger and an amount above 0. Press Ctrl+C on the line to create a ledger.');return false}
  F.querySelector('[name="xexp"]').value=X.length?JSON.stringify(X):'';
  return _ok.call(this,ev,i)};
+})();
+</script>
+<script>
+/* Party-wise voucher link: choosing a ledger in Receipt, Payment, Credit/Debit note or Cheque shows only that party's bills. */
+(function(){
+ const _e=edit;
+ edit=function(i,pre){const r=_e.apply(this,arguments);try{link(i)}catch(e){console.error(e)}return r};
+ function link(i){
+  const C=cur,F=$('#dlg').querySelector('form');if(!F||!['receipts','payments','notes','cheques'].includes(C))return;
+  const P=F.elements[C=='cheques'?'payee':'party'],V=F.elements[C=='cheques'?'ref':'inv'];if(!P||!V)return;
+  const low=x=>String(x??'').trim().toLowerCase(),docKeyText=low,billKey=low,matchesInvoice=(v,x)=>!!low(x.inv)&&low(v.no)==low(x.inv)&&low(v.party)==low(x.party),
+   vch=C=='receipts'||C=='payments',own=i>=0?(DB[C][i]||{})._id:null;
+  const box=document.createElement('div');box.id='plink';box.style.cssText='grid-column:1/-1;margin:2px 0 8px;font-size:13px;max-height:170px;overflow:auto';
+  (V.closest('label')||V).after(box);
+  let auto='';
+  const sale=()=>C=='receipts'?true:C=='payments'?false:C=='cheques'&&F.elements.type?!String(F.elements.type.value).startsWith('Issued'):null;
+  const paid=v=>{const s=isS(v),a=((s?DB.receipts:DB.payments)||[]).filter(x=>x._id!==own&&matchesInvoice(v,x)).reduce((t,x)=>t+S(x.amt),0),
+    c=(DB.cheques||[]).filter(x=>x.status=='Cleared'&&!x.vchId&&x._id!==own&&String(x.type).startsWith('Issued')!=s&&billKey(x.ref)==billKey(v.no)&&docKeyText(x.payee)==docKeyText(v.party)).reduce((t,x)=>t+S(x.amt),0);return Math.max(a,c)};
+  const mine=()=>{const p=docKeyText(P.value),s=sale();return p?DB.invoices.filter(v=>v.no&&docKeyText(v.party)==p&&(s===null||isS(v)==s)):[]};
+  const fire=(el,t)=>el.dispatchEvent(new Event(t,{bubbles:true}));
+  const setAmt=a=>{const m=F.elements.amt;if(!vch||!m||(+m.value&&m.value!==auto))return;auto=m.value=a?String(a):'';fire(m,'input');fire(m,'change')};
+  const pick=(no,bal)=>{V.value=no;setAmt(no?bal:'');fire(V,'change');draw()};
+  function draw(){
+   box.textContent='';if(!P.value)return;
+   const all=mine().map(v=>({v,bal:Math.round((invTotal(v)-paid(v))*100)/100})),
+     open=(C=='notes'?all:all.filter(x=>x.v.status!='Paid'&&x.bal>0.005)).sort((a,b)=>String(a.v.date).localeCompare(String(b.v.date)));
+   const dl=F.querySelector('#dl_'+V.name);if(dl)dl.innerHTML=open.map(x=>`<option value="${E(x.v.no)}">`).join('');
+   const h=document.createElement('div');h.className='m';
+   h.textContent=open.length?(C=='notes'?'Vouchers of this party - click to select:':'Pending vouchers of this party - click to select ('+open.length+', total '+N(open.reduce((t,x)=>t+x.bal,0))+'):'):'No pending voucher for this party.';
+   box.append(h);
+   open.forEach(x=>{const b=document.createElement('button');b.type='button';const on=docKeyText(V.value)==docKeyText(x.v.no);
+    b.style.cssText='display:block;width:100%;text-align:left;margin:3px 0'+(on?';outline:2px solid #1565c0;font-weight:bold':'');
+    b.textContent=(on?'✓ ':'')+x.v.no+'  |  '+(x.v.date||'')+'  |  '+(C=='notes'?'Total '+N(invTotal(x.v)):'Balance '+N(x.bal));
+    b.onclick=()=>pick(x.v.no,x.bal);box.append(b)});
+   if(V.value){const b=document.createElement('button');b.type='button';b.textContent='Not against a bill (advance / on account)';b.onclick=()=>pick('',0);box.append(b)}
+   if(vch){const old=(DB[C]||[]).filter(x=>x._id!==own&&docKeyText(x.party)==docKeyText(P.value)).slice(-5).reverse();
+    if(old.length){const d=document.createElement('div');d.className='m';d.textContent='Earlier: '+old.map(x=>x.no+' ('+(x.date||'')+', '+N(S(x.amt))+(x.inv?', against '+x.inv:'')+')').join('; ');box.append(d)}}
+  }
+  function changed(){
+   const list=mine();
+   if(V.value&&DB.invoices.some(v=>docKeyText(v.no)==docKeyText(V.value))&&!list.some(v=>docKeyText(v.no)==docKeyText(V.value))){V.value=''}
+   if(!V.value)setAmt('');
+   draw();
+   if(i<0&&!V.value&&C!='notes'){const o=list.map(v=>({v,bal:Math.round((invTotal(v)-paid(v))*100)/100})).filter(x=>x.v.status!='Paid'&&x.bal>0.005);if(o.length==1)pick(o[0].v.no,o[0].bal)}
+  }
+  P.addEventListener('change',changed);V.addEventListener('change',draw);
+  if(C=='cheques'&&F.elements.type)F.elements.type.addEventListener('change',changed);
+  if(P.value)changed();
+ }
+})();
+</script>
+<script>
+/* Party-wise link on stock vouchers (delivery note, receipt note, rejections, material in/out). */
+(function(){
+ if(typeof IV=='undefined'||!IV.open)return;
+ const _o=IV.open;
+ IV.open=function(col,id,pre){const r=_o.apply(this,arguments);
+  const F=$('#dlg').querySelector('form'),P=F&&F.elements.party,V=F&&F.elements.ref,dl=F&&F.querySelector('#ivRef');if(!P||!V||!dl)return r;
+  const low=x=>String(x||'').trim().toLowerCase(),all=[...dl.options].map(o=>[o.value,o.textContent]);
+  const box=document.createElement('div');box.id='plink';box.style.cssText='grid-column:1/-1;font-size:13px;max-height:150px;overflow:auto';V.closest('label').after(box);
+  let auto=!!(pre&&pre._auto);
+  const mine=()=>all.filter(x=>low(x[1])==low(P.value)&&P.value);
+  const pick=no=>{V.value=no;V.dispatchEvent(new Event('change',{bubbles:true}));draw()};
+  function draw(){box.textContent='';if(!P.value)return;const m=mine(),h=document.createElement('div');h.className='m';
+   h.textContent=m.length?'Vouchers of this party - click to select:':'No pending voucher for this party.';box.append(h);
+   m.forEach(x=>{const b=document.createElement('button');b.type='button';b.style.cssText='display:block;width:100%;text-align:left;margin:3px 0';b.textContent=(low(V.value)==low(x[0])?'✓ ':'')+x[0];b.onclick=()=>pick(x[0]);box.append(b)})}
+  P.addEventListener('change',()=>{
+   const wrong=V.value&&all.some(x=>low(x[0])==low(V.value))&&!mine().some(x=>low(x[0])==low(V.value));
+   if(wrong&&auto&&!id){/* lines were filled automatically for the earlier party: start them again */
+    IV.open(col,null,{no:F.elements.no.value,date:F.elements.date.value,note:F.elements.note.value,party:P.value});return}
+   if(wrong){V.value='';box.dataset.warn=1}
+   draw();
+   if(wrong){const w=document.createElement('div');w.style.color='#b00020';w.textContent='Party changed: please check the item lines.';box.prepend(w)}
+   if(!id&&!V.value&&mine().length==1){auto=true;pick(mine()[0][0])}});
+  V.addEventListener('change',draw);
+  if(P.value){draw();if(!id&&!V.value&&mine().length==1){auto=true;pick(mine()[0][0])}}
+  return r};
+})();
+</script>
+<script>
+/* Party-wise bill reference on Journal and Expenses: writes the bill number into Narration / Description only. Does not settle the bill. */
+(function(){
+ const _e=edit;
+ edit=function(i,pre){const r=_e.apply(this,arguments);try{link()}catch(e){console.error(e)}return r};
+ function link(){
+  const C=cur,F=$('#dlg').querySelector('form');if(!F||(C!='journal'&&C!='expenses'))return;
+  const P=(C=='journal'?['dr','cr']:['party']).map(n=>F.elements[n]).filter(Boolean),T=F.elements[C=='journal'?'note':'desc'];if(!P.length||!T)return;
+  const low=x=>String(x||'').trim().toLowerCase(),box=document.createElement('div');box.id='plink';box.style.cssText='grid-column:1/-1;font-size:13px;max-height:170px;overflow:auto';
+  (T.closest('label')||T).after(box);
+  let added='';
+  const strip=()=>{if(added&&T.value.endsWith(added))T.value=T.value.slice(0,-added.length);added=''};
+  function draw(){
+   box.textContent='';const names=P.map(p=>low(p.value)).filter(Boolean);
+   const list=DB.invoices.filter(v=>v.no&&v.status!='Paid'&&names.includes(low(v.party))&&(C=='journal'||!isS(v)));
+   if(!list.length)return;
+   const h=document.createElement('div');h.className='m';h.textContent='Pending bills of this party - click to add the number (reference only: the bill stays pending; settle it with '+(C=='journal'?'Receipt or Payment':'Payment, and do not enter the same bill again as an expense')+'):';box.append(h);
+   list.forEach(v=>{const b=document.createElement('button');b.type='button';b.style.cssText='display:block;width:100%;text-align:left;margin:3px 0';
+    const tag='Ref: '+v.no;b.textContent=(added.trim()==tag?'✓ ':'')+v.no+'  |  '+v.party+'  |  '+(v.date||'')+'  |  Total '+N(invTotal(v));
+    b.onclick=()=>{strip();added=(T.value?' ':'')+tag;T.value+=added;T.dispatchEvent(new Event('input',{bubbles:true}));draw()};box.append(b)})}
+  P.forEach(p=>p.addEventListener('change',()=>{strip();draw()}));draw();
+ }
+})();
+</script>
+<script id="mehra-drill">
+/* click a report line to open the account, click a ledger line to open the voucher */
+(function(){
+const low=v=>String(v??'').trim().toLowerCase();
+const st=document.createElement('style');st.textContent='.mr-report tbody tr{cursor:pointer}';document.head.appendChild(st);
+document.addEventListener('click',ev=>{
+ if(!ME||ME.role!='admin'||ev.target.closest('button,a,input,select,textarea,label,dialog'))return;
+ const tr=ev.target.closest('tr');if(!tr||!tr.querySelector('td')||!(tr.closest('.mr-report')||cur=='parties'))return;
+ const cells=[...tr.querySelectorAll('td')].map(td=>low(td.textContent)).filter(Boolean);
+ let hit=[];for(const c of ['invoices','receipts','payments','journal','notes'])(DB[c]||[]).forEach((r,i)=>{if(r.no&&cells.includes(low(r.no)))hit.push({c,i,r})});
+ if(hit.length>1){const h=hit.filter(x=>cells.some(t=>[x.r.party,x.r.dr,x.r.cr].some(n=>n&&t.includes(low(n)))));if(h.length)hit=h}
+ if(hit.length==1){cur=hit[0].c;q='';render();window.edit(hit[0].i);return}
+ if(hit.length||cur=='parties')return;
+ const a=[...(DB.ledgers||[]),...(DB.clients||[]),...(DB.suppliers||[])].find(x=>cells.includes(low(x.name)));
+ const std=tr.querySelector('td');if(a)goLed(a.name);else if(tr.closest('.mr-report')&&std){const m=MehraReports.model().accounts.find(x=>cells[0]===x.k);if(m)goLed(m.n)}
+});
 })();
 </script>
 </body></html>
