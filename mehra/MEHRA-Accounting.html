@@ -450,7 +450,7 @@ function lkWin(x,o2){const full=!o2&&!!window.__ekLedFull,ttl=x.n+(x.g?' \u2013 
  const inp=(l,k)=>{const lb=document.createElement('label'),i=document.createElement('input');i.type='date';i.value=st[k];i.onchange=()=>{st[k]=i.value;draw()};lb.style.cssText='margin:0;display:flex;align-items:center;gap:6px;white-space:nowrap';lb.append(l,i);return lb},
   btn=(l,fn)=>{const b=document.createElement('button');b.type='button';b.textContent=l;b.onclick=fn;return b},set=()=>{LKX=x;LKF=st.f;LKT=st.t},
   draw=()=>{set();P.innerHTML=lkStmt(x)};
- act.append(btn('Search another',()=>{if(o.w.classList.contains('ekLedW'))ekLedSearch(o,'');else lkOpen()}),btn('Print',()=>{set();lkPrint()}),btn('PDF',()=>{set();PDFGO(function(){lkPrint()})}));
+ act.append(btn('Search another',()=>{if(o.w.classList.contains('ekLedW'))ekLedSearch(o,'');else lkOpen()}),btn('Print',()=>{set();lkPrint()}),btn('Save as PDF',()=>{set();PDFGO(function(){lkPrint()})}));
  bar.append(inp('From','f'),inp('To','t'),act);
  o.body.append(bar,P);draw()}
 function lkPick(i){const x=LKS[i];if(!x)return;try{$('#dlg').close()}catch(e){}lkWin(x)}
@@ -759,7 +759,7 @@ attendance:{t:'Attendance',sum:'days',u:'days',f:[['month','Month','month'],['em
 inventory:{t:'Supplies & equipment',cl:'Stock value',calc:r=>+r.qty*+r.cost,warn:r=>r.kind!='Service'&&+r.qty<=+r.min,f:[['item','Item / service name'],['kind','Type','sel',['Supplies','Service']],['cat','Category','sel',['Chemicals','Consumables','Tools','Machines','PPE','Uniforms']],['qty','In stock','num'],['min','Reorder level','num'],['cost','Unit cost (what we pay)','num'],['price','Selling price per unit (used on sales invoices)','num'],['sup','Supplier']]},
 documents:{t:'Documents & renewals',warn:r=>r.exp&&daysTo(r.exp)<=60,f:[['who','Employee / owner'],['doc','Document','sel',['Visa','Emirates ID','Labour card','Health card','Passport','Insurance','Vehicle registration','Trade licence','Other']],['no','Number'],['exp','Expiry','date'],['notes','Notes']]},
 quality:{t:'Quality & complaints',warn:r=>r.status=='Open'&&r.type!='Inspection',f:[['date','Date','date'],['site','Client / site'],['type','Type','sel',['Inspection','Client complaint','Incident']],['by','Inspector / reported by'],['score','Score (out of 10)','num'],['issue','Details','area'],['action','Corrective action'],['status','Status','sel',['Open','Resolved']]]},
-cheques:{t:'Cheques',sum:'amt',warn:r=>r.status=='Pending'&&r.date&&daysTo(r.date)<=7,f:[['no','Cheque no.'],['type','Type','sel',['Issued (we pay)','Received (we receive)']],['bank','Bank'],['payee','Payee / drawer'],['date','Cheque date','date'],['amt','Amount','num'],['ref','Supplier invoice no. / purpose'],['status','Status','sel',['Pending','Cleared','Bounced','Cancelled']]]},
+cheques:{t:'Cheques',sum:'amt',warn:r=>r.status=='Pending'&&r.date&&daysTo(r.date)<=7,f:[['no','Cheque no.'],['type','Type','sel',['Issued (we pay)','Received (we receive)']],['bank','Bank'],['payee','Payee / drawer'],['date','Cheque date','date'],['clearedDate','Cleared on (when cleared)','date'],['amt','Amount','num'],['ref','Supplier invoice no. / purpose'],['status','Status','sel',['Pending','Cleared','Bounced','Cancelled']]]},
 suppliers:{t:'Suppliers',f:[['name','Supplier name'],['trn','VAT TRN'],['addr','Company address'],['rep','Contact person (Rep)'],['mob','Mobile'],['phone','Phone'],['email','Email'],['svc','Supplies / service','sel',['Materials / stock','Equipment & machines','Uniforms & PPE','Manpower / sub-contractor','Transport / fuel','Rent / accommodation','Maintenance','Professional services','Utilities','Government / licences','Other']],['terms','Payment terms'],['bank','Bank details (IBAN)'],['status','Status','sel',['Active','Inactive']],['notes','Notes']]},
 receipts:{t:'Receipts (money in)',sum:'amt',f:[['no','Receipt no. (blank = automatic)'],['date','Date','date'],['party','Received from (client)'],['inv','Against invoice no.'],['vatx','VAT applicable?','sel',['Yes','No']],['taxable','Taxable amount (excl. VAT)','num'],['vat','VAT amount','num'],['amt','Total amount received (incl. VAT)','num'],['pay','Method','sel',['Cash','Bank transfer','Cheque','Card']],['ref','Reference / cheque no.'],['acct','Bank account (ledger)'],['bdate','Bank date (when cleared in bank)'],['note','Notes']]},
 payments:{t:'Payments (money out)',sum:'amt',f:[['no','Payment no. (blank = automatic)'],['date','Date','date'],['party','Paid to (supplier / provider)'],['inv','Against bill no.'],['vatx','VAT applicable?','sel',['Yes','No']],['taxable','Taxable amount (excl. VAT)','num'],['vat','VAT amount','num'],['amt','Total amount paid (incl. VAT)','num'],['pay','Method','sel',['Cash','Bank transfer','Cheque','Card']],['ref','Reference / cheque no.'],['acct','Bank account (ledger)'],['bdate','Bank date (when cleared in bank)'],['note','Notes']]},
@@ -776,7 +776,7 @@ async function op(col,kind,data){
  if(kind=='put'&&Array.isArray(data)&&FYC.includes(col)){const bad=data.find(r=>{const old=r._id&&(DB[col]||[]).find(x=>x._id==r._id);return fyDateMsg(col,r,old||null)});
   if(bad){const old=bad._id&&(DB[col]||[]).find(x=>x._id==bad._id);await say(fyDateMsg(col,bad,old||null)+(data.length>1?'\n\nNothing was saved ('+data.length+' entries).':''));return false}}
  if(col!='settings'&&kind!='del')data.forEach(r=>r._id=r._id||uid());
- if(SRV){const r=await fetch('/api/op',{method:'POST',headers:{'x-token':TOK},body:JSON.stringify({col,kind,data})});if(r.status==401){logout();return false}const j=await r.json();if(!r.ok){await say(j.err||'Error');return false}DB[col]=j.rows;return}
+ if(SRV){const r=await fetch('/api/op',{method:'POST',headers:{'x-token':TOK},body:JSON.stringify({col,kind,data})});if(r.status==401){logout();return false}const j=await r.json();if(!r.ok){await say(j.err||'Error');return false}DB[col]=j.rows;if(j.updates)for(const [k,v] of Object.entries(j.updates))DB[k]=v;return}
  if(col=='settings')DB.settings=data;
  else if(kind=='put')data.forEach(r=>{const i=DB[col].findIndex(x=>x._id==r._id);i<0?DB[col].push(r):DB[col][i]=r});
  else if(kind=='del')DB[col]=DB[col].filter(x=>!data.includes(x._id));
@@ -841,7 +841,7 @@ function payCats(){return payCatsOf(DB.settings)}
 function payBasic(e){const st=DB.settings||{},A=[S(st.sal_out),S(st.sal_acc),S(st.sal_ek)],C=payCats(),c=String(e.card||'').trim().toLowerCase(),lv=String(e.live||'').trim().toLowerCase(),b=S(e.basic);if(c==C[1].toLowerCase())return A[2]||b;if(lv=='not applicable')return b;if(b&&!A.includes(b))return b;return(lv=='live out'||lv=='without accommodation'?A[0]:A[1])||b}
 function empAuto(sel){const f=sel.form;if(!f||!f.card||!f.live||!f.basic)return;const v=payBasic({card:f.card.value,live:f.live.value,basic:0});if(v)f.basic.value=v}
 function payEmp(sel){const e=DB.employees.find(x=>x.name==sel.value),f=sel&&sel.form;if(e&&f&&f.basic)f.basic.value=payBasic(e)}
-function earn(p){const D=mdays(p.month);return S(p.basic)/D*(p.days===''||p.days==null?D:S(p.days))}
+function earn(p){const D=Number(p.salaryDivisor)||mdays(p.month);return S(p.basic)/D*(p.days===''||p.days==null?D:S(p.days))}
 const MK={receipts:'date',payments:'date',journal:'date',notes:'date',cheques:'date',payroll:'month',expenses:'date',invoices:'date',maintenance:'date',jobs:'date',quality:'date'};let FM='';
 function monthPick(){return MK[cur]?`<label style="margin:0">Month <input type="month" value="${FM}" onchange="FM=this.value;tbl()"></label><button onclick="FM='';render()">All months</button>`:''}
 function remind(){
@@ -878,11 +878,14 @@ function ledGrp(el){const f=el.form;if(f&&f.obt)f.obt.value=BSL.includes(el.valu
 function vpI(r){return r&&r.vatx=='No'?0:(+DB.settings.vat||0)}
 function vrI(r){return vpI(r)/100}
 function vI(r){return r&&r.vatx!='No'&&r.vat!==undefined&&r.vat!==null&&r.vat!==''?(+r.vat||0):Math.round(((+(r&&r.amt)||0)*vrI(r)+Number.EPSILON)*100)/100}
-function vpN(n){if(n&&n.vatx)return n.vatx=='No'?0:(+DB.settings.vat||0);const i=(DB.invoices||[]).find(x=>x.no==n.inv);return i?vpI(i):(+DB.settings.vat||0)}
+function docKeyText(v){return String(v??'').trim().toLowerCase()}
+function matchesInvoice(i,r){return !!i&&!!r&&!!docKeyText(r.inv)&&docKeyText(i.no)===docKeyText(r.inv)&&docKeyText(i.party)===docKeyText(r.party)}
+function linkedInvoice(r,sale){const m=(DB.invoices||[]).filter(i=>matchesInvoice(i,r)&&(sale===undefined||isS(i)===sale));return m.length===1?m[0]:null}
+function vpN(n){if(n&&n.vatx)return n.vatx=='No'?0:(+DB.settings.vat||0);const i=linkedInvoice(n);return i?vpI(i):(+DB.settings.vat||0)}
 function vrN(n){return vpN(n)/100}
 function vN(n){return n.vatx=='No'?0:(n.vat!==undefined&&n.vat!==null&&n.vat!==''?(+n.vat||0):Math.round((+n.amt||0)*vrN(n)*100)/100)}
 function tcName(){const b=String((DB&&DB.settings||{}).biz||'');const L=[[/^supermarket/i,'Supermarket counter'],[/^clinic/i,'Pharmacy counter'],[/^trading/i,'Trading sales counter'],[/^factory/i,'Factory sales counter'],[/^services/i,'Service billing counter'],[/^tailor/i,'Tailoring counter'],[/^salon/i,'Salon counter'],[/^workshop/i,'Garage counter'],[/^laundry/i,'Laundry counter'],[/^rental/i,'Rent collection counter'],[/^contracting/i,'Contract billing counter'],[/^school/i,'School fee counter']];return (L.find(x=>x[0].test(b))||[0,'Sales counter'])[1]}
-function isCr(n){const t=String((n&&n.type)||'');if(t.startsWith('Credit'))return true;const i=((DB&&DB.invoices)||[]).find(r=>r.no==n.inv);return !!i&&!String(i.type).startsWith('Sales')}
+function isCr(n){const t=String((n&&n.type)||'');if(t.startsWith('Credit'))return true;const matches=((DB&&DB.invoices)||[]).filter(r=>String(r.no||'').trim().toLowerCase()==String(n.inv||'').trim().toLowerCase()&&(!String(n.party||'').trim()||String(r.party||'').trim().toLowerCase()==String(n.party).trim().toLowerCase()));const i=matches.length===1?matches[0]:null;return !!i&&!String(i.type).startsWith('Sales')}
 function nTot(n){return (isCr(n)?-1:1)*((+n.amt||0)+vN(n))}
 function isLedName(n){const k=String(n||'').trim().toLowerCase();return !!k&&(DB.ledgers||[]).some(x=>String(x.name||'').trim().toLowerCase()==k)}
 function ledTx(name){const k=String(name||'').trim().toLowerCase(),all=plEntries(),key=Object.keys(all).find(x=>x.toLowerCase()==k);return key?all[key]:[]}
@@ -891,9 +894,9 @@ function partyGrp(n){const k=String(n).trim().toLowerCase(),f=L=>(L||[]).some(x=
 function bsCalc(t){
  const s=DB.settings,S=x=>+x||0,vr=S(s.vat)/100,sum=(a,g)=>a.reduce((x,r)=>x+g(r),0),
  ck=id=>(DB.cheques||[]).find(c=>c.expId==id),paidEx=r=>r.pay=='Pending'?false:r.pay=='Cheque'?!!(ck(r._id)&&ck(r._id).status=='Cleared'):true,
- sl=DB.invoices.filter(isS),bl=DB.invoices.filter(r=>!isS(r)),tot=r=>(S(r.amt)+vI(r)),nt=DB.notes||[],sgx=n=>(isCr(n)?-1:1)*S(n.amt),isSn=n=>{const i=DB.invoices.find(r=>r.no==n.inv);return !i||isS(i)},
- adj=(r,lim)=>sum(nt.filter(n=>n.inv==r.no&&(n.date||'')<=lim),n=>nTot(n)),gr=p=>earn(p)+S(p.allow)+S(p.ot),pn=p=>gr(p)-S(p.ded),upT=d=>(d||'')<=t,
- RC=DB.receipts||[],PY=DB.payments||[],opn=a=>a.filter(x=>upT(x.date)&&!(x.inv&&DB.invoices.some(i=>i.no==x.inv&&i.status=='Paid'&&upT(i.pd||i.date))));
+ sl=DB.invoices.filter(isS),bl=DB.invoices.filter(r=>!isS(r)),tot=r=>(S(r.amt)+vI(r)),nt=DB.notes||[],sgx=n=>(isCr(n)?-1:1)*S(n.amt),isSn=n=>{const i=linkedInvoice(n);return !i||isS(i)},
+ adj=(r,lim)=>sum(nt.filter(n=>matchesInvoice(r,n)&&(n.date||'')<=lim),n=>nTot(n)),gr=p=>earn(p)+S(p.allow)+S(p.ot),pn=p=>gr(p)-S(p.ded),upT=d=>(d||'')<=t,
+ RC=DB.receipts||[],PY=DB.payments||[],opn=a=>a.filter(x=>upT(x.date)&&!(x.inv&&DB.invoices.some(i=>matchesInvoice(i,x)&&i.status=='Paid'&&upT(i.pd||i.date))));
  const cash=S(s.openCash)+sum(sl.filter(r=>r.status=='Paid'&&upT(r.date)&&upT(r.pd||r.date)),r=>tot(r)+adj(r,r.pd||t))-sum(bl.filter(r=>r.status=='Paid'&&upT(r.date)&&upT(r.pd||r.date)),r=>tot(r)+adj(r,r.pd||t))-sum(DB.expenses.filter(r=>upT(r.date)&&paidEx(r)),r=>S(r.amt))-sum(DB.maintenance.filter(r=>upT(r.date)),r=>S(r.cost))-sum(DB.payroll.filter(p=>p.paid=='Paid'&&upT(p.month+'-01')),pn)+sum(opn(RC),r=>S(r.amt))-sum(opn(PY),r=>S(r.amt))-sum(RC.filter(x=>x.acct&&upT(x.date)),r=>S(r.amt))+sum(PY.filter(x=>x.acct&&upT(x.date)),r=>S(r.amt))+sum(DB.invoices.filter(r=>r.status!='Paid'),r=>(isS(r)?1:-1)*chqX(r,t).a)+sum(bankCosts().filter(x=>upT(x.d)),x=>x.amt);
  return{cash,inv:sum(DB.inventory,r=>S(r.qty)*S(r.cost)),fx:S(s.fixed),cap:S(s.capital),
   vat:sum(sl.filter(r=>upT(r.date)),r=>vI(r))+sum(nt.filter(n=>isSn(n)&&upT(n.date)),n=>sgx(n)*vrN(n))-sum(bl.filter(r=>upT(r.date)),r=>vI(r))-sum(nt.filter(n=>!isSn(n)&&upT(n.date)),n=>sgx(n)*vrN(n)),
@@ -1068,18 +1071,18 @@ function brsPrint(){const banks=(DB.ledgers||[]).filter(l=>l.grp=='Bank Accounts
  <table><tr><th style="width:28%">Bank account</th><td>${E(L.name)}</td></tr>${[['Bank name',L.bnk],['Account name',L.bhold],['Account number',L.bno],['IBAN',L.iban],['SWIFT / BIC',L.swift],['Branch',L.bbr]].filter(x=>x[1]).map(x=>`<tr><th>${x[0]}</th><td>${E(x[1])}</td></tr>`).join('')}<tr><th>As on</th><td>${E(on)}</td></tr><tr><th>Printed on</th><td>${today()}</td></tr><tr><th>Currency</th><td>${E(cu)}</td></tr></table>
  <h3>Reconciliation</h3><table><tr><td>Balance as per company books (${E(on)})</td><td ${R}><b>${N(books)}</b></td></tr><tr><td>Less: deposits not yet in the bank</td><td ${R}>${N(uD)}</td></tr><tr><td>Add: withdrawals / cheques not yet cleared</td><td ${R}>${N(uW)}</td></tr><tr><td><b>Balance as per bank</b> (${E(cu)})</td><td ${R}><b>${N(bank)}</b></td></tr></table>
  <h3>Bank book entries</h3><table><thead><tr><th>Date</th><th>Type</th><th>No.</th><th>Particulars</th><th ${R}>Deposit</th><th ${R}>Withdrawal</th><th>Bank date</th></tr></thead><tbody><tr><td></td><td colspan="3"><b>Opening balance</b></td><td ${R}>${ob>0?N(ob):''}</td><td ${R}>${ob<0?N(-ob):''}</td><td></td></tr>
- ${rows.map(r=>`<tr${inb(r)?'':' class="u"'}><td>${E(r.d)}</td><td>${r.ty}</td><td>${E(r.no)}</td><td>${E(r.p)}</td><td ${R}>${r.dep?N(r.dep):''}</td><td ${R}>${r.wd?N(r.wd):''}</td><td>${E(r.bd||'')}</td></tr>`).join('')||'<tr><td colspan="7">No entries.</td></tr>'}</tbody></table>
+ ${upto.map(r=>`<tr${inb(r)?'':' class="u"'}><td>${E(r.d)}</td><td>${r.ty}</td><td>${E(r.no)}</td><td>${E(r.p)}</td><td ${R}>${r.dep?N(r.dep):''}</td><td ${R}>${r.wd?N(r.wd):''}</td><td>${E(r.bd||'')}</td></tr>`).join('')||'<tr><td colspan="7">No entries.</td></tr>'}</tbody></table>
  <p>Shaded rows (${un}) are not yet cleared by the bank.</p>
  ${pdc.length?`<h3>Post-dated cheques (not yet due)</h3><table><thead><tr><th>Type</th><th>Party</th><th>Cheque no.</th><th>Bank</th><th>Cheque date</th><th ${R}>Amount</th></tr></thead><tbody>${pdc.map(c=>`<tr><td>${E(c.type)}</td><td>${E(c.payee||'')}</td><td>${E(c.no)}</td><td>${E(c.bank||'')}</td><td>${E(c.date)}</td><td ${R}>${N(c.amt)}</td></tr>`).join('')}</tbody></table>`:''}
  <br><br><table style="border:0"><tr><td style="border:0">Prepared by: ______________</td><td style="border:0">Checked by: ______________</td></tr></table></body>`);w.document.close()}
-async function brsSet(col,id,v){const r=DB[col].find(x=>x._id==id);if(!r)return;const y=window.scrollY;if(await op(col,'put',[{...r,bdate:v}])===false){render();return}render();window.scrollTo(0,y)}
+async function brsSet(col,id,v){const r=DB[col].find(x=>x._id==id);if(!r)return;const y=window.scrollY;if(await op(col,'put',[{...r,...(col==='cheques'?{clearedDate:v||r.clearedDate}:{bdate:v})}])===false){render();return}render();window.scrollTo(0,y)}
 document.addEventListener('keydown',e=>{if(e.altKey&&!e.ctrlKey&&!e.shiftKey&&e.key.toLowerCase()=='r'&&ME&&ME.role=='admin'&&!(SRV&&!TOK)&&FT('banking')){e.preventDefault();show('brs')}});
 function nextNo(col,p){const pre=p+'-'+fyNoLabel()+'-';let n=0;DB[col].forEach(r=>{const x=String(r.no||'');if(x.startsWith(pre))n=Math.max(n,+x.slice(pre.length)||0)});return pre+String(n+1).padStart(3,'0')}
-function invTotal(v){return S(v.amt)+vI(v)+(DB.notes||[]).filter(n=>n.inv==v.no).reduce((a,n)=>a+nTot(n),0)}
-function autoPay(el){const f=el.form,r=cur=='receipts',v=DB.invoices.find(x=>x.no==el.value&&isS(x)==r);if(!v)return;const paid=DB[cur].filter(x=>x.inv==v.no).reduce((a,x)=>a+S(x.amt),0);if(!f.party.value)f.party.value=v.party||'';if(!+f.amt.value)f.amt.value=Math.max(0,Math.round((invTotal(v)-paid)*100)/100)}
+function invTotal(v){return S(v.amt)+vI(v)+(DB.notes||[]).filter(n=>matchesInvoice(v,n)).reduce((a,n)=>a+nTot(n),0)}
+function autoPay(el){const f=el.form,r=cur=='receipts',v=(()=>{const a=DB.invoices.filter(x=>docKeyText(x.no)===docKeyText(el.value)&&isS(x)==r&&(!f.party.value||docKeyText(x.party)===docKeyText(f.party.value)));return a.length===1?a[0]:null})();if(!v)return;const paid=DB[cur].filter(x=>matchesInvoice(v,x)).reduce((a,x)=>a+S(x.amt),0);if(!f.party.value)f.party.value=v.party||'';if(!+f.amt.value)f.amt.value=Math.max(0,Math.round((invTotal(v)-paid)*100)/100)}
 async function invRecalc(o){/* sets the invoice / bill status from the receipts or payments entered against it: full = Paid, part = Partially paid, none = Unpaid */
- const v=DB.invoices.find(x=>x.no==o.inv&&isS(x)==(cur=='receipts'));if(!v)return;
- const paid=DB[cur].filter(x=>x.inv==v.no).reduce((a,x)=>a+S(x.amt),0),tot=invTotal(v);
+ const v=linkedInvoice(o,cur=='receipts');if(!v)return;
+ const paid=DB[cur].filter(x=>matchesInvoice(v,x)).reduce((a,x)=>a+S(x.amt),0),tot=invTotal(v);
  if(paid>=tot-0.01){if(v.status!='Paid')await op('invoices','put',[{...v,status:'Paid',pd:o.date||today()}]);return}
  if(v.status=='Paid'&&v.pd!=o.date)return;/* marked Paid by hand or by another voucher: leave it */
  const ns=paid>0.005?'Partially paid':((v.status=='Paid'||v.status=='Partially paid')?'Unpaid':v.status);
@@ -1087,7 +1090,7 @@ async function invRecalc(o){/* sets the invoice / bill status from the receipts 
 const settleInv=invRecalc,reopenInv=invRecalc;
 function prv(i){const o=DB[cur][i],s=DB.settings,jr=cur=='journal',t=cur=='receipts'?'RECEIPT VOUCHER':cur=='payments'?'PAYMENT VOUCHER':'JOURNAL VOUCHER',w=open('','_blank');
  w.document.write(`<title>${E(o.no)}</title><body style="font:14px Arial;max-width:760px;margin:30px auto">${FT('pv_logo')?`<img src="${LOGO}" height="80">`:''}<h2>${t} ${E(o.no)}</h2><p><b>${E(s.co)}</b><br>Trade licence ${E(s.lic)}${s.trn?' | TRN '+E(s.trn):''}<br>${E(s.addr)}</p><p>Date: ${E(o.date)}</p>${jr?`<table border="1" cellpadding="8" style="border-collapse:collapse;width:100%"><tr><th align="left">Account</th><th align="right">Debit</th><th align="right">Credit</th></tr><tr><td>${E(o.dr)}</td><td align="right">${N(o.amt)}</td><td></td></tr><tr><td>${E(o.cr)}</td><td></td><td align="right">${N(o.amt)}</td></tr></table><p>Narration: ${E(o.note)}</p>`:`<p>${cur=='receipts'?'Received from':'Paid to'}: <b>${E(o.party)}</b>${o.inv?'<br>Against '+(cur=='receipts'?'invoice ':'bill ')+E(o.inv):''}<br>Method: ${E(o.pay)}${o.ref?' | Ref: '+E(o.ref):''}</p><table border="1" cellpadding="8" style="border-collapse:collapse;width:100%"><tr><th align="left">Description</th><th align="right">Amount (${E(s.cur)})</th></tr><tr><td>${E(o.note||(cur=='receipts'?'Payment received':'Payment made'))}</td><td align="right">${N(o.vatx?o.taxable:o.amt)}</td></tr>${o.vatx=='Yes'?`<tr><td align="right">VAT ${Math.round(S(o.vat)/(S(o.taxable)||1)*10000)/100}%</td><td align="right">${N(o.vat)}</td></tr><tr><td align="right"><b>Total</b></td><td align="right"><b>${N(o.amt)}</b></td></tr>`:''}</table>`}${FT('pv_words')&&!jr?`<p>Amount in words: <b>${numWords(Math.floor(S(o.amt)))} Dirhams${Math.round((S(o.amt)-Math.floor(S(o.amt)))*100)?' and '+numWords(Math.round((S(o.amt)-Math.floor(S(o.amt)))*100))+' Fils':''} Only</b></p>`:''}${FT('pv_sign')?`<br><br><br><table style="width:100%"><tr><td>Prepared by: ____________</td><td align="right">${jr?'Approved by':cur=='receipts'?'Received by':'Received by'}: ____________</td></tr></table>`:''}</body>`);w.document.close()}
-function autoNote(el){const f=el.form,v=DB.invoices.find(x=>x.no==el.value);if(!v)return;if(!f.party.value)f.party.value=v.party;if(!+f.amt.value)f.amt.value=v.amt}
+function autoNote(el){const f=el.form,a=DB.invoices.filter(x=>docKeyText(x.no)===docKeyText(el.value)&&(!f.party.value||docKeyText(x.party)===docKeyText(f.party.value))),v=a.length===1?a[0]:null;if(!v)return;if(!f.party.value)f.party.value=v.party;if(!+f.amt.value)f.amt.value=v.amt}
 function autoExp(el){const l=[...DB.expenses].reverse().find(x=>x.party==el.value);if(l&&el.form.cat)el.form.cat.value=l.cat}
 function billKey(n){return String(n||'').trim().toLowerCase()}
 function autoChq(el){const f=el.form,v=DB.invoices.find(x=>billKey(x.no)==billKey(el.value));if(!v)return;
@@ -1095,9 +1098,9 @@ function autoChq(el){const f=el.form,v=DB.invoices.find(x=>billKey(x.no)==billKe
  f.payee.value=v.party||'';f.amt.value=Math.round(invTotal(v)*100)/100;f.type.value=isS(v)?'Received (we receive)':'Issued (we pay)'}
 async function chqPaid(c){if(c.status!='Cleared'||!c.ref)return;const iss=String(c.type).startsWith('Issued'),b=DB.invoices.find(x=>(iss?!isS(x):isS(x))&&billKey(x.no)==billKey(c.ref));if(!b||b.status=='Paid')return;
  /* a cleared cheque pays the invoice in full only when the money received/paid so far covers the total; otherwise it becomes Partially paid */
- const vs=(iss?DB.payments:DB.receipts)||[],vp=vs.filter(x=>x.inv==b.no).reduce((a,x)=>a+S(x.amt),0),
+ const vs=(iss?DB.payments:DB.receipts)||[],vp=vs.filter(x=>matchesInvoice(b,x)).reduce((a,x)=>a+S(x.amt),0),
   cp=(DB.cheques||[]).filter(x=>x.status=='Cleared'&&!x.vchId&&String(x.type).startsWith('Issued')==iss&&x.ref&&billKey(x.ref)==billKey(b.no)).reduce((a,x)=>a+S(x.amt),0),paid=Math.max(vp,cp);
- if(paid>=invTotal(b)-0.01)await op('invoices','put',[{...b,status:'Paid',pd:c.date||today()}]);
+ if(paid>=invTotal(b)-0.01)await op('invoices','put',[{...b,status:'Paid',pd:c.clearedDate||c.date||today()}]);
  else if(paid>0.005&&b.status!='Partially paid')await op('invoices','put',[{...b,status:'Partially paid',pd:''}])}
 let CF='Pending',CT='Issued';
 function chT(r){const rc=String(r.type||'').startsWith('Received');return CT=='Received'?rc:!rc}
@@ -1106,13 +1109,13 @@ function chqTypeBar(){if(cur!='cheques')return '';const all=DB.cheques||[],isR=r
  return '<div class="bar" style="margin-bottom:8px">'+[['Issued','Payable cheques (we pay)'],['Received','Received cheques (we receive)']].map(([k,l])=>`<button style="font-weight:bold" class="${CT==k?'p':''}" onclick="CT='${k}';render()">${l} (${all.filter(r=>isR(r)==(k=='Received')).length})</button>`).join('')+'</div>'}
 function chqTabs(){if(cur!='cheques')return '';const all=DB.cheques||[];
  return [['Pending','Unpaid'],['Cleared','Paid'],['Other','Bounced / cancelled'],['All','All']].map(([k,l])=>`<button class="${CF==k?'p':''}" onclick="CF='${k}';render()">${l} (${all.filter(r=>chT(r)&&chF(r,k)).length})</button>`).join('')}
-async function chqClear(i){const c={...DB.cheques[i],status:'Cleared'};await op('cheques','put',[c]);await chqPaid(c);render()}
+async function chqClear(i){const c={...DB.cheques[i],status:'Cleared'};if(await op('cheques','put',[c])===false)return;await chqPaid(DB.cheques.find(x=>x._id===c._id)||c);render()}
 function noteFor(i){const r=DB.invoices[i];cur='notes';q='';render();edit(-1,{inv:r.no,party:r.party,date:today(),amt:r.amt})}
 function prn(i){const n=DB.notes[i],s=DB.settings,v=vN(n),w=open('','_blank');
  w.document.write(`<title>${E(n.no)}</title><body style="font:14px Arial;max-width:760px;margin:30px auto"><img src="${LOGO}" height="80"><h2>${E(String(n.type).toUpperCase())} ${E(n.no)}</h2><p><b>${E(s.co)}</b><br>Trade licence ${E(s.lic)}${s.trn?' | TRN '+E(s.trn):''}<br>${E(s.addr)}</p><p>To: <b>${E(n.party)}</b><br>Date: ${E(n.date)}<br>Against invoice: ${E(n.inv)}</p><p>Reason: ${E(n.reason)}</p><table border="1" cellpadding="8" style="border-collapse:collapse;width:100%"><tr><th align="left">Description</th><th align="right">Amount</th></tr><tr><td>${E(n.type)} against ${E(n.inv)}</td><td align="right">${N(n.amt)}</td></tr><tr><td align="right">VAT ${vpN(n)}%</td><td align="right">${N(v)}</td></tr><tr><td align="right"><b>Total (${E(s.cur)})</b></td><td align="right"><b>${N(S(n.amt)+v)}</b></td></tr></table>`);w.document.close()}
 /* money on cleared cheques linked to an invoice or bill that no receipt / payment voucher covers */
-function chqX(v,t){const s=isS(v),m=(DB.cheques||[]).filter(c=>c.status=='Cleared'&&!c.vchId&&!c.expId&&c.ref&&billKey(c.ref)==billKey(v.no)&&String(c.type||'').startsWith('Issued')==!s&&(!t||(c.date||'')<=t));if(!m.length)return{a:0,d:''};
- const vp=((s?DB.receipts:DB.payments)||[]).filter(x=>x.inv==v.no&&(!t||(x.date||'')<=t)).reduce((a,x)=>a+S(x.amt),0);return{a:Math.max(0,Math.round((m.reduce((a,c)=>a+S(c.amt),0)-vp)*100)/100),d:m.map(c=>c.date||'').sort().pop()}}
+function chqX(v,t){const s=isS(v),m=(DB.cheques||[]).filter(c=>c.status=='Cleared'&&!c.vchId&&!c.expId&&c.ref&&billKey(c.ref)==billKey(v.no)&&String(c.type||'').startsWith('Issued')==!s&&docKeyText(c.payee)===docKeyText(v.party)&&(!t||(c.clearedDate||c.date||'')<=t));if(!m.length)return{a:0,d:''};
+ const vp=((s?DB.receipts:DB.payments)||[]).filter(x=>matchesInvoice(v,x)&&(!t||(x.date||'')<=t)).reduce((a,x)=>a+S(x.amt),0);return{a:Math.max(0,Math.round((m.reduce((a,c)=>a+S(c.amt),0)-vp)*100)/100),d:m.map(c=>c.clearedDate||c.date||'').sort().pop()}}
 const bankPaid=r=>{const k=String(r&&r.acct||'').trim().toLowerCase();return !!k&&(DB.ledgers||[]).some(l=>l.grp=='Bank Accounts'&&String(l.name||'').trim().toLowerCase()==k)};
 /* expenses, maintenance and salaries paid from a bank ledger */
 function bankCosts(){const o=[],add=(col,r,d,ty,p,a)=>{if(bankPaid(r))o.push({col,id:r._id,acct:r.acct,d,ty,no:r.tinv||'',p,amt:a,bd:r.bdate||''})};
@@ -1130,8 +1133,8 @@ function plEntries(){
  DB.invoices.forEach(r=>{const s=isS(r),t=tot(r);
   add(r.party,{d:r.date,doc:r.no,x:(s?'Invoice ':'Bill ')+(r.desc||''),dr:s?t:0,cr:s?0:t});
   if(r.status!='Paid'){const k=chqX(r);if(k.a>0)add(r.party,{d:k.d||r.date,doc:r.no,x:(s?'Received':'Paid')+' by cleared cheque',dr:s?0:k.a,cr:s?k.a:0})}
-  if(r.status=='Paid'){const p=t+nts.filter(n=>n.inv==r.no&&(n.date||'')<=(r.pd||'9999')).reduce((a,n)=>a+nTot(n),0);const rp=(DB.receipts||[]).concat(DB.payments||[]).filter(x=>x.inv==r.no).reduce((a,x)=>a+S(x.amt),0),rm=p-rp;if(rm>0.005)add(r.party,{d:r.pd||r.date,doc:r.no,x:s?'Payment received':'Payment made',dr:s?0:rm,cr:s?rm:0,...(k=>k?{c:'cheques',i:k._id}:{})((DB.cheques||[]).find(c=>!c.vchId&&billKey(c.ref)==billKey(r.no)&&c.status!='Bounced'&&c.status!='Cancelled'))})}});
- nts.forEach(n=>{const inv=DB.invoices.find(r=>r.no==n.inv),s=!inv||isS(inv),c=isCr(n),t=Math.abs(nTot(n));
+  if(r.status=='Paid'){const p=t+nts.filter(n=>matchesInvoice(r,n)&&(n.date||'')<=(r.pd||'9999')).reduce((a,n)=>a+nTot(n),0);const rp=(DB.receipts||[]).concat(DB.payments||[]).filter(x=>matchesInvoice(r,x)).reduce((a,x)=>a+S(x.amt),0),rm=p-rp;if(rm>0.005)add(r.party,{d:r.pd||r.date,doc:r.no,x:s?'Payment received':'Payment made',dr:s?0:rm,cr:s?rm:0,...(k=>k?{c:'cheques',i:k._id}:{})((DB.cheques||[]).find(c=>!c.vchId&&billKey(c.ref)==billKey(r.no)&&c.status!='Bounced'&&c.status!='Cancelled'))})}});
+ nts.forEach(n=>{const inv=linkedInvoice(n),s=!inv||isS(inv),c=isCr(n),t=Math.abs(nTot(n));
   add(n.party||(inv&&inv.party),{d:n.date,doc:n.no,x:n.type+' against '+n.inv+(n.reason?' ('+n.reason+')':''),dr:(s?!c:c)?t:0,cr:(s?c:!c)?t:0})});
  DB.expenses.forEach(r=>{if(!r.party)return;const a=S(r.amt),ch=(DB.cheques||[]).find(c=>c.expId==r._id),paid=r.pay=='Cheque'?!!(ch&&ch.status=='Cleared'):r.pay!='Pending';
   add(r.party,{d:r.date,doc:'Expense',x:r.desc||r.cat||'',dr:0,cr:a});
@@ -1156,8 +1159,8 @@ let LGC={},LGL=[];
 function lgSame(a,b){return String(a||'').trim().toLowerCase()==String(b||'').trim().toLowerCase()}
 function lgEnt(v){/* what is still due on one invoice / bill (after credit / debit notes and receipts / payments) */
  const s=isS(v),bill=S(v.amt)+vI(v);let b=bill;
- (DB.notes||[]).filter(n=>n.inv==v.no).forEach(n=>{const c=isCr(n),a=Math.abs(nTot(n));b+=(c?-a:a)});
- const vs=((s?DB.receipts:DB.payments)||[]).filter(x=>x.inv==v.no),vp=vs.reduce((a,x)=>a+S(x.amt),0);let paid=vp;
+ (DB.notes||[]).filter(n=>matchesInvoice(v,n)).forEach(n=>{const c=isCr(n),a=Math.abs(nTot(n));b+=(c?-a:a)});
+ const vs=((s?DB.receipts:DB.payments)||[]).filter(x=>matchesInvoice(v,x)),vp=vs.reduce((a,x)=>a+S(x.amt),0);let paid=vp;
  (DB.cheques||[]).filter(c=>c.ref&&billKey(c.ref)==billKey(v.no)&&String(c.type||'').startsWith('Issued')==!s&&!c.vchId&&c.status=='Cleared').forEach(c=>{if(!vp)paid+=S(c.amt)});
  let due=b-paid;if(v.status=='Paid')due=0;
  return{due:Math.round(due*100)/100,paid:Math.round(paid*100)/100,s}}
@@ -1179,8 +1182,8 @@ function lgView(ex,ent,cu){
  const used=new Set();let left='';
  open.forEach((x,i)=>{const v=x.v,e=x.e,stt=e.paid>0.005?'Partially paid':(v.due&&v.due<td?'Overdue':'Unpaid');
   left+=`<tr class="lgr${st.has(v.no)?' on':''}"><td><input type="checkbox" class="lg-chk" ${st.has(v.no)?'checked':''} onchange="lgTog(${i},this.checked,this)"></td><td>${E(v.date)}</td><td><b>${E(v.no)}</b></td><td>${isS(v)?'Invoice':'Bill'}</td><td ${R}>${N(S(v.amt)+vI(v))}</td><td ${R}><b>${N(e.due)}</b></td><td>${stt}</td></tr>`;
-  (DB.notes||[]).filter(n=>n.inv==v.no).forEach(n=>{used.add(n);left+=`<tr class="lgn"><td></td><td>${E(n.date)}</td><td>${E(n.no)}</td><td>${E(n.type)} <small>(${E(v.no)})</small></td><td ${R}>${N(nTot(n))}</td><td></td><td></td></tr>`})});
- const solo=(DB.notes||[]).filter(n=>lgSame(n.party,ex)&&!used.has(n)&&!(DB.invoices||[]).some(v=>v.no==n.inv&&lgSame(v.party,ex)));
+  (DB.notes||[]).filter(n=>matchesInvoice(v,n)).forEach(n=>{used.add(n);left+=`<tr class="lgn"><td></td><td>${E(n.date)}</td><td>${E(n.no)}</td><td>${E(n.type)} <small>(${E(v.no)})</small></td><td ${R}>${N(nTot(n))}</td><td></td><td></td></tr>`})});
+ const solo=(DB.notes||[]).filter(n=>lgSame(n.party,ex)&&!used.has(n)&&!(DB.invoices||[]).some(v=>matchesInvoice(v,n)&&lgSame(v.party,ex)));
  solo.forEach(n=>{left+=`<tr class="lgn"><td></td><td>${E(n.date)}</td><td>${E(n.no)}</td><td>${E(n.type)} <small>(${E(n.inv||'')})</small></td><td ${R}>${N(nTot(n))}</td><td></td><td></td></tr>`});
  if(!left)left='<tr><td colspan="7" class="m">Nothing pending: every invoice of this party is paid.</td></tr>';
  let bal=0;const stm=ent.slice().sort((a,b)=>(a.d||'').localeCompare(b.d||'')).map(e=>({...e,b:(bal+=e.dr-e.cr)})),dr=stm.reduce((a,e)=>a+e.dr,0),cr=stm.reduce((a,e)=>a+e.cr,0),bl=dr-cr;
@@ -1258,7 +1261,7 @@ function repBS(t,cu,T){const G=bsGroups(t),sum=g=>G[g].reduce((a,x)=>a+x.v,0),li
  return T(['Item',cu],[['<b>Assets</b>',''],...lines(BSA),['<b>Total assets</b>',A],['<b>Liabilities</b>',''],...lines(lg),['<b>Total liabilities</b>',L],['<b>Equity</b>',''],...G['Capital Account'].map(x=>[E(x.n),x.v]),['Profit &amp; Loss A/c: opening balance',ob],['Profit &amp; Loss A/c: current period',pl-ob],['<b>Total liabilities and equity</b>',A]])}
 function rep(){
  const s=DB.settings,{f,t}=RP,S=x=>+x||0,K=s.cur+' ',vr=S(s.vat)/100,sum=(a,g)=>a.reduce((x,r)=>x+g(r),0),
- ck=id=>(DB.cheques||[]).find(c=>c.expId==id),paidEx=r=>r.pay=='Pending'?false:r.pay=='Cheque'?!!(ck(r._id)&&ck(r._id).status=='Cleared'):true,sl=DB.invoices.filter(isS),bl=DB.invoices.filter(r=>!isS(r)),tot=r=>(S(r.amt)+vI(r)),nt=DB.notes||[],sgx=n=>(isCr(n)?-1:1)*S(n.amt),isSn=n=>{const i=DB.invoices.find(r=>r.no==n.inv);return !i||isS(i)},adj=(r,lim)=>sum(nt.filter(n=>n.inv==r.no&&(n.date||'')<=lim),n=>nTot(n)),net=r=>tot(r)+adj(r,t),
+ ck=id=>(DB.cheques||[]).find(c=>c.expId==id),paidEx=r=>r.pay=='Pending'?false:r.pay=='Cheque'?!!(ck(r._id)&&ck(r._id).status=='Cleared'):true,sl=DB.invoices.filter(isS),bl=DB.invoices.filter(r=>!isS(r)),tot=r=>(S(r.amt)+vI(r)),nt=DB.notes||[],sgx=n=>(isCr(n)?-1:1)*S(n.amt),isSn=n=>{const i=linkedInvoice(n);return !i||isS(i)},adj=(r,lim)=>sum(nt.filter(n=>matchesInvoice(r,n)&&(n.date||'')<=lim),n=>nTot(n)),net=r=>tot(r)+adj(r,t),
  gr=p=>earn(p)+S(p.allow)+S(p.ot),pn=p=>gr(p)-S(p.ded),
  inR=d=>(d||'')>=f&&(d||'')<=t,upT=d=>(d||'')<=t,
  grp=(a,k,g)=>{const o={};a.forEach(r=>{const n=E(k(r)||'-');o[n]=(o[n]||0)+g(r)});return Object.entries(o)},
@@ -1267,13 +1270,13 @@ function rep(){
  prov=sum(bl.filter(r=>inR(r.date)),r=>EKVAT.costOf('invoices',r))+sum(nt.filter(n=>!isSn(n)&&inR(n.date)),n=>EKVAT.costOf('notes',n)),exp=sum(DB.expenses.filter(r=>inR(r.date)),r=>EKVAT.costOf('expenses',r)),mnt=sum(DB.maintenance.filter(r=>inR(r.date)),r=>EKVAT.costOf('maintenance',r)),
  JL=window.EKCT&&EKCT.lines?EKCT.lines({f,t}):[],jinc=sum(JL.filter(l=>l.kind=='jinc'),l=>l.amt),jexp=sum(JL.filter(l=>l.kind=='jexp'),l=>l.amt),
  profit=rev-cp-prov-exp-mnt+jinc-jexp,
- RC=DB.receipts||[],PY=DB.payments||[],opn=a=>a.filter(x=>upT(x.date)&&!(x.inv&&DB.invoices.some(i=>i.no==x.inv&&i.status=='Paid'&&upT(i.pd||i.date)))),part=(a,sl)=>sum(a.filter(x=>upT(x.date)&&DB.invoices.some(i=>i.no==x.inv&&!(i.status=='Paid'&&upT(i.pd||i.date))&&isS(i)==sl)),r=>S(r.amt)),
+ RC=DB.receipts||[],PY=DB.payments||[],opn=a=>a.filter(x=>upT(x.date)&&!(x.inv&&DB.invoices.some(i=>matchesInvoice(i,x)&&i.status=='Paid'&&upT(i.pd||i.date)))),part=(a,sl)=>sum(a.filter(x=>upT(x.date)&&DB.invoices.some(i=>matchesInvoice(i,x)&&!(i.status=='Paid'&&upT(i.pd||i.date))&&isS(i)==sl)),r=>S(r.amt)),
  cash=S(s.openCash)+sum(sl.filter(r=>r.status=='Paid'&&upT(r.date)&&upT(r.pd||r.date)),r=>tot(r)+adj(r,r.pd||t))-sum(bl.filter(r=>r.status=='Paid'&&upT(r.date)&&upT(r.pd||r.date)),r=>tot(r)+adj(r,r.pd||t))-sum(DB.expenses.filter(r=>upT(r.date)&&paidEx(r)),r=>S(r.amt))-sum(DB.maintenance.filter(r=>upT(r.date)),r=>S(r.cost))-sum(DB.payroll.filter(p=>p.paid=='Paid'&&upT(p.month+'-01')),pn)+sum(opn(RC),r=>S(r.amt))-sum(opn(PY),r=>S(r.amt))-sum(RC.filter(x=>x.acct&&upT(x.date)),r=>S(r.amt))+sum(PY.filter(x=>x.acct&&upT(x.date)),r=>S(r.amt)),
  rec=sum(sl.filter(r=>upT(r.date)&&!(r.status=='Paid'&&upT(r.pd||r.date))),net)-part(RC,true),inv=sum(DB.inventory,r=>S(r.qty)*S(r.cost)),fx=S(s.fixed),A=cash+rec+inv+fx,
  pay=sum(bl.filter(r=>upT(r.date)&&!(r.status=='Paid'&&upT(r.pd||r.date))),net)-part(PY,false),acc=sum(DB.payroll.filter(p=>p.paid!='Paid'&&upT(p.month+'-01')),pn),
  vat=EKVAT.owed(t),ep=sum(DB.expenses.filter(r=>upT(r.date)&&!paidEx(r)),r=>S(r.amt)),L=pay+acc+vat+ep,cap=S(s.capital),
  ag={};
- sl.filter(r=>upT(r.date)&&!(r.status=='Paid'&&upT(r.pd||r.date))).forEach(r=>{const d=Math.floor((new Date(t)-new Date(r.due||r.date))/864e5),b=d<=0?0:d<=30?1:d<=60?2:d<=90?3:4,a=ag[r.party]=ag[r.party]||[0,0,0,0,0];a[b]+=net(r)-sum(RC.filter(x=>x.inv==r.no&&upT(x.date)),x=>S(x.amt))-chqX(r,t).a});
+ sl.filter(r=>upT(r.date)&&!(r.status=='Paid'&&upT(r.pd||r.date))).forEach(r=>{const d=Math.floor((new Date(t)-new Date(r.due||r.date))/864e5),b=d<=0?0:d<=30?1:d<=60?2:d<=90?3:4,a=ag[r.party]=ag[r.party]||[0,0,0,0,0];a[b]+=net(r)-sum(RC.filter(x=>matchesInvoice(r,x)&&upT(x.date)),x=>S(x.amt))-chqX(r,t).a});
  const mo=grp(DB.payroll.filter(p=>inR(p.month+'-01'<f&&p.month==f.slice(0,7)?f:p.month+'-01')),p=>p.month,pn).map(([m,v])=>[m,v]);
  window.EKRE=A-L-cap;
  return `<div class="bar"><h2>Reports</h2><label style="margin:0">From <input type="date" value="${f}" onchange="RP.f=this.value;render()"></label><label style="margin:0">To / as at <input type="date" value="${t}" onchange="RP.t=this.value;render()"></label><button onclick="print()">Print</button></div>
@@ -1317,6 +1320,7 @@ async function delSel(){const col=cur,rows=DB[col].filter(r=>SEL.has(r._id));if(
 function def(){const r={};M[cur].f.forEach(f=>{if(f[2]=='date'&&f[0]!='pd')r[f[0]]=MK[cur]&&FM?FM+'-01':today();if(f[2]=='month')r[f[0]]=FM||ym();if(f[2]=='num')r[f[0]]=0});if(cur=='payroll')r.days=mdays(FM||ym());if(cur=='invoices')r.no='';return r}
 function edit(i,pre){
  const m=M[cur],r=i<0?{...def(),...(pre||{})}:{...DB[cur][i]};
+ if(['receipts','payments'].includes(cur)&&r.void&&r.pay==='Cheque')r.amt=r.bamt||0;
  if(cur=='employees'){const c=String(r.card||'').trim().toUpperCase(),l=String(r.live||'').trim().toLowerCase();{const C=payCats();r.card=c==C[1].toUpperCase()||c.startsWith('MEHRA')?C[1]:C[0]};r.live=l=='live out'||l=='without accommodation'?'Without accommodation':l=='not applicable'?'Not applicable':'Accommodation'}
  const inp=f=>{const[k,l,t,o]=f,v=E(r[k]);
   if(['receipts','payments','expenses','maintenance','payroll'].includes(cur)&&k=='acct'){const L=(DB.ledgers||[]).filter(x=>x.grp=='Bank Accounts').map(x=>x.name);if(r[k]&&!L.includes(r[k]))L.unshift(r[k]);return `<select name="acct"><option value="">-- none (cash / not a bank entry) --</option>${L.map(x=>`<option ${x==r[k]?'selected':''}>${E(x)}</option>`).join('')}</select>`}
@@ -1328,7 +1332,7 @@ function edit(i,pre){
   {const L=sg(k,r),ev=cur=='invoices'&&k=='trn'?' onchange="autoTrn(this)"':cur=='invoices'&&k=='party'?' onchange="autoInv(this)"':(cur=='receipts'||cur=='payments')&&k=='inv'?' onchange="autoPay(this)"':cur=='notes'&&k=='inv'?' onchange="autoNote(this)"':cur=='expenses'&&k=='party'?' onchange="autoExp(this)"':cur=='cheques'&&k=='ref'?' onchange="autoChq(this)"':'';return `<input name="${k}" type="${t=='num'?'number" step="any':(t||'text')}" value="${v}"${L?` list="dl_${k}" autocomplete="off"`:''}${ev}>${L?`<datalist id="dl_${k}">${L.map(x=>`<option value="${E(x)}">`).join('')}</datalist>`:''}`}};
  $('#dlg').innerHTML=`<form method="dialog" onsubmit="return ok(event,${i})"><h3>${i<0?'Add':'Edit'} ${m.t.toLowerCase()}</h3>${m.f.filter(f=>fieldOn(f[0])).map(f=>`<label>${f[1]}${inp(f)}</label>`).join('')}<div class="a"><button type="button" onclick="dlg.close()">Cancel</button><button class="p">Save changes</button></div></form>`;$('#dlg').showModal();if(cur=='ledgers'&&i<0)ledGrp($('#dlg select[name=grp]'));if(cur=='payroll'&&i<0)payEmp($('#dlg select[name=emp]'));if(cur=='employees'&&i<0)empAuto($('#dlg select[name=card]'))}
 async function ok(e,i){e.preventDefault();const o={};new FormData(e.target).forEach((v,k)=>o[k]=v);if(i>=0)o._id=DB[cur][i]._id;if(cur=='payments'){const old=i>=0?DB[cur][i]:null,had=old&&old.vatx!='No'&&+old.vat>0&&+old.amt>0;
- if(had){o.vatx=old.vatx||'Yes';o.vat=String(Math.round(old.vat*o.amt/old.amt*100)/100);o.taxable=String(Math.round((o.amt-o.vat)*100)/100)}else{o.vatx='No';o.vat='0';o.taxable=o.amt}}{const g=dateGuard(cur,o,i>=0?DB[cur][i]:null);if(g){await say(g);return false}}if(cur=='invoices'){if(o.status=='Paid'){const vs=(DB.receipts||[]).concat(DB.payments||[]).filter(x=>x.inv==o.no),pv=vs.reduce((a,x)=>a+S(x.amt),0),tt=invTotal({...o});if(vs.length&&pv<tt-0.01){await say('Invoice '+o.no+' cannot be Paid yet: vouchers total '+N(pv)+' of '+N(tt)+'. Status set to '+(pv>0.005?'Partially paid':'Unpaid')+'.');o.status=pv>0.005?'Partially paid':'Unpaid';o.pd=''}else if(!o.pd)o.pd=today()}else o.pd=''}if(cur=='receipts'||cur=='payments'||cur=='journal'){if(cur=='journal'){if(!o.dr||!o.cr||o.dr.trim().toLowerCase()==o.cr.trim().toLowerCase()||!(+o.amt>0)){await say('Journal entry needs a debit account, a different credit account and an amount above 0.');return false}}else if(!o.party&&!o.inv||!(+o.amt>0)){await say('Enter who the money is '+(cur=='receipts'?'from':'to')+' (or an invoice number) and an amount above 0.');return false}if(!o.no)o.no=nextNo(cur,cur=='receipts'?'RV':cur=='payments'?'PV':'JV')}if(cur=='notes'){if(!o.party){const v=DB.invoices.find(r=>r.no==o.inv);if(v)o.party=v.party}if(!o.no){const p=(String(o.type).startsWith('Credit')?'CN':'DN')+'-'+new Date().getFullYear()+'-';o.no=p+String(DB.notes.reduce((m,n)=>String(n.no||'').startsWith(p)?Math.max(m,parseInt(n.no.slice(p.length))||0):m,0)+1).padStart(3,'0')}}if(!await negCashOk(cur,o,i))return false;if(await op(cur,'put',[o])===false)return false;if(cur=='cheques')await chqPaid(o);if((cur=='receipts'||cur=='payments')&&o.inv&&FT('billwise'))await settleInv(o);$('#dlg').close();tbl();if(cur=='expenses'&&o.pay=='Cheque'&&!DB.cheques.some(c=>c.expId==o._id))chqAsk(o);if(cur=='invoices'&&o.status=='Cheque'&&!DB.cheques.some(c=>billKey(c.ref)==billKey(o.no)&&c.status!='Bounced'&&c.status!='Cancelled'))invChqAsk(o);if((cur=='payments'||cur=='receipts')&&o.pay=='Cheque'&&!(DB.cheques||[]).some(c=>c.vchId==o._id))vchChqAsk(o);return false}
+ if(had){o.vatx=old.vatx||'Yes';o.vat=String(Math.round(old.vat*o.amt/old.amt*100)/100);o.taxable=String(Math.round((o.amt-o.vat)*100)/100)}else{o.vatx='No';o.vat='0';o.taxable=o.amt}}{const g=dateGuard(cur,o,i>=0?DB[cur][i]:null);if(g){await say(g);return false}}if(cur=='invoices'){if(o.status=='Paid'){const vs=(DB.receipts||[]).concat(DB.payments||[]).filter(x=>matchesInvoice(o,x)),pv=vs.reduce((a,x)=>a+S(x.amt),0),tt=invTotal({...o});if(vs.length&&pv<tt-0.01){await say('Invoice '+o.no+' cannot be Paid yet: vouchers total '+N(pv)+' of '+N(tt)+'. Status set to '+(pv>0.005?'Partially paid':'Unpaid')+'.');o.status=pv>0.005?'Partially paid':'Unpaid';o.pd=''}else if(!o.pd)o.pd=today()}else o.pd=''}if(cur=='receipts'||cur=='payments'||cur=='journal'){if(cur=='journal'){if(!o.dr||!o.cr||o.dr.trim().toLowerCase()==o.cr.trim().toLowerCase()||!(+o.amt>0)){await say('Journal entry needs a debit account, a different credit account and an amount above 0.');return false}}else if(!o.party&&!o.inv||!(+o.amt>0)){await say('Enter who the money is '+(cur=='receipts'?'from':'to')+' (or an invoice number) and an amount above 0.');return false}if(!o.no)o.no=nextNo(cur,cur=='receipts'?'RV':cur=='payments'?'PV':'JV')}if(cur=='notes'){if(!o.party){const v=DB.invoices.find(r=>r.no==o.inv);if(v)o.party=v.party}if(!o.no){const p=(String(o.type).startsWith('Credit')?'CN':'DN')+'-'+new Date().getFullYear()+'-';o.no=p+String(DB.notes.reduce((m,n)=>String(n.no||'').startsWith(p)?Math.max(m,parseInt(n.no.slice(p.length))||0):m,0)+1).padStart(3,'0')}}if(!await negCashOk(cur,o,i))return false;if(await op(cur,'put',[o])===false)return false;if(cur=='cheques')await chqPaid(DB.cheques.find(x=>x._id===o._id)||o);if((cur=='receipts'||cur=='payments')&&o.inv&&FT('billwise')&&o.pay!=='Cheque')await settleInv(o);$('#dlg').close();tbl();if(cur=='expenses'&&o.pay=='Cheque'&&!DB.cheques.some(c=>c.expId==o._id))chqAsk(o);if(cur=='invoices'&&o.status=='Cheque'&&!DB.cheques.some(c=>billKey(c.ref)==billKey(o.no)&&c.status!='Bounced'&&c.status!='Cancelled'))invChqAsk(o);if((cur=='payments'||cur=='receipts')&&o.pay=='Cheque'&&!(DB.cheques||[]).some(c=>c.vchId==o._id))vchChqAsk(o);return false}
 async function del(i){if(await cfm('Delete this record?')){const old=DB[cur][i];if(await op(cur,'del',[old._id])===false)return;if((cur=='receipts'||cur=='payments')&&old.inv)await reopenInv(old);if(cur=='receipts'||cur=='payments'){const k=(DB.cheques||[]).filter(c=>c.vchId==old._id&&c.status=='Pending').map(c=>c._id);if(k.length)await op('cheques','del',k)}tbl()}}
 async function gen(){const mo=await prm('Month to generate (YYYY-MM)',ym());if(!mo)return;const D=mdays(mo),A=[];let skip=0;DB.employees.filter(e=>e.status!='Inactive').forEach(e=>{if(DB.payroll.some(p=>p.month==mo&&p.emp==e.name))return;const a=DB.attendance.find(x=>x.month==mo&&x.emp==e.name);if(!a||a.cancel||a.days===''||a.days==null){skip++;return}A.push({month:mo,emp:e.name,basic:e.basic||0,days:+a.days||0,allow:e.allow||0,ot:Math.round(S(e.basic)/D*S(a.otd)*100)/100,ded:S(a.adv)+S(a.fine),advr:S(a.adv),paid:'Pending'})});
  if(!A.length)return await say('No payroll rows created for '+mo+'.\nPayroll is made only for employees who have attendance entered (cancelled employees are left out).');
@@ -1340,7 +1344,7 @@ function invChqAsk(x){const s=String(x.type).startsWith('Sales'),amt=Math.round(
  $('#dlg').innerHTML=`<form method="dialog" onsubmit="return invChqSave(event,'${x._id}')"><h3>${s?'Cheque received':'Cheque issued'}</h3><p class="m">Invoice ${E(x.no)} | ${E(x.party||'')}</p><label>Cheque no.<input name="no" required></label><label>Bank<input name="bank"></label><label>${s?'Drawer (who gave the cheque)':'Payee (who receives the cheque)'}<input name="payee" required value="${E(x.party||'')}"></label><label>Cheque date<input name="date" type="date" value="${E(x.due||today())}" required></label><label>Amount incl. VAT<input name="amt" type="number" step="any" value="${amt}" required></label><div class="a"><button type="button" onclick="chqSkip()">Skip for now</button><button class="p">Save cheque</button></div></form>`;$('#dlg').showModal()}
 async function invChqSave(e,id){e.preventDefault();const o={};new FormData(e.target).forEach((v,k)=>o[k]=v);const x=DB.invoices.find(r=>r._id==id)||{};await op('cheques','put',[{...o,type:String(x.type).startsWith('Sales')?'Received (we receive)':'Issued (we pay)',ref:x.no,status:'Pending',invId:x._id}]);$('#dlg').close();tbl();return false}
 function vchChqAsk(x){const rc=cur=='receipts';
- $('#dlg').innerHTML=`<form method="dialog" onsubmit="return vchChqSave(event,'${EJ(x._id)}')"><h3>${rc?'Cheque received':'Cheque issued'}</h3><p class="m">${rc?'Receipt':'Payment'} ${E(x.no)} | ${E(x.party||'')}${x.inv?' | '+(rc?'Invoice ':'Bill ')+E(x.inv):''}</p><label>Cheque no.<input name="no" required value="${E(x.ref||'')}"></label><label>Bank<input name="bank" value="${E(x.acct||'')}"></label><label>${rc?'Drawer (who gave the cheque)':'Payee (who receives the cheque)'}<input name="payee" required value="${E(x.party||'')}"></label><label>Cheque date<input name="date" type="date" value="${E(x.date||today())}" required></label><label>Amount<input name="amt" type="number" step="any" value="${S(x.amt)}" required></label><div class="a"><button type="button" onclick="chqSkip()">Skip for now</button><button class="p">Save cheque</button></div></form>`;$('#dlg').showModal()}
+ $('#dlg').innerHTML=`<form method="dialog" onsubmit="return vchChqSave(event,'${EJ(x._id)}')"><h3>${rc?'Cheque received':'Cheque issued'}</h3><p class="m">${rc?'Receipt':'Payment'} ${E(x.no)} | ${E(x.party||'')}${x.inv?' | '+(rc?'Invoice ':'Bill ')+E(x.inv):''}</p><label>Cheque no.<input name="no" required value="${E(x.ref||'')}"></label><label>Bank<input name="bank" value="${E(x.acct||'')}"></label><label>${rc?'Drawer (who gave the cheque)':'Payee (who receives the cheque)'}<input name="payee" required value="${E(x.party||'')}"></label><label>Cheque date<input name="date" type="date" value="${E(x.date||today())}" required></label><label>Amount<input name="amt" type="number" step="any" value="${S(x.amt)||S(x.bamt)}" required></label><div class="a"><button type="button" onclick="chqSkip()">Skip for now</button><button class="p">Save cheque</button></div></form>`;$('#dlg').showModal()}
 async function vchChqSave(e,id){e.preventDefault();const o={};new FormData(e.target).forEach((v,k)=>o[k]=v);const col=cur,x=DB[col].find(r=>r._id==id)||{};await op('cheques','put',[{...o,type:col=='receipts'?'Received (we receive)':'Issued (we pay)',ref:x.no||'',status:'Pending',vchId:id}]);$('#dlg').close();tbl();return false}
 
 function numWords(n){n=Math.floor(n);if(n===0)return 'Zero';const a=['','One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten','Eleven','Twelve','Thirteen','Fourteen','Fifteen','Sixteen','Seventeen','Eighteen','Nineteen'],b=['','','Twenty','Thirty','Forty','Fifty','Sixty','Seventy','Eighty','Ninety'],h=x=>{let t='';if(x>=100){t+=a[Math.floor(x/100)]+' Hundred';x%=100;if(x)t+=' '}if(x>=20){t+=b[Math.floor(x/10)];x%=10;if(x)t+=' '+a[x]}else if(x)t+=a[x];return t},u=[[1e9,'Billion'],[1e6,'Million'],[1e3,'Thousand']];let o=[];u.forEach(([v,l])=>{if(n>=v){o.push(h(Math.floor(n/v))+' '+l);n%=v}});if(n)o.push(h(n));return o.join(' ')}
@@ -1394,9 +1398,9 @@ function pr(i){const r=DB.invoices[i],s=DB.settings,v=vI(r),w=open('','_blank'),
 function dash(){const s=DB.settings,m=ym(),sum=(a,f)=>a.reduce((t,r)=>t+f(r),0),
  pay=sum(DB.payroll.filter(p=>p.month==m),M.payroll.calc),
  FU=fyUpto(),OI=(FU.R.invoices||[]).filter(r=>FU.ok(r)&&r.status!='Paid'),
- pt=(a,sl)=>sum((a||[]).filter(x=>FU.ok(x)&&OI.some(i=>i.no==x.inv&&isS(i)==sl)),r=>+r.amt||0),
+ pt=(a,sl)=>sum((a||[]).filter(x=>FU.ok(x)&&OI.some(i=>matchesInvoice(i,x)&&isS(i)==sl)),r=>+r.amt||0),
  un=sl=>{const g=new Map(),k=x=>String(x.party||'').trim().toLowerCase();OI.filter(r=>isS(r)==sl).forEach(r=>{const o=g.get(k(r))||{b:0,u:0};o.b+=M.invoices.calc(r);g.set(k(r),o)});
-  ((sl?FU.R.receipts:FU.R.payments)||[]).filter(x=>FU.ok(x)).forEach(x=>{const oi=OI.find(i=>i.no==x.inv&&isS(i)==sl);if(!oi&&x.inv&&DB.invoices.some(i=>i.no==x.inv&&isS(i)==sl))return;const o=g.get(oi?k(oi):k(x));if(!o)return;if(oi)o.b-=(+x.amt||0);else o.u+=(+x.amt||0)});
+  ((sl?FU.R.receipts:FU.R.payments)||[]).filter(x=>FU.ok(x)).forEach(x=>{const oi=OI.find(i=>matchesInvoice(i,x)&&isS(i)==sl);if(!oi&&x.inv&&DB.invoices.some(i=>matchesInvoice(i,x)&&isS(i)==sl))return;const o=g.get(oi?k(oi):k(x));if(!o)return;if(oi)o.b-=(+x.amt||0);else o.u+=(+x.amt||0)});
   let t=0;g.forEach(o=>{t+=Math.min(o.u,Math.max(0,o.b))});return t},
  rec=sum(OI.filter(r=>isS(r)),M.invoices.calc)-pt(FU.R.receipts,true)-un(true),
  due=sum(OI.filter(r=>!isS(r)),M.invoices.calc)-pt(FU.R.payments,false)-un(false),
@@ -1631,7 +1635,7 @@ function rs(f){const file=f.files&&f.files[0];if(!file)return;const r=new FileRe
   const sd=r.sdate||r.date;if(!UX&&reg&&sd&&(new Date(today())-new Date(sd))/864e5>14&&!await cfm('This invoice is being issued more than 14 days after the date of supply ('+sd+').\n\nUAE VAT rules require a tax invoice within 14 days of the supply. Print anyway?'))return;
   if(clientDoc(r,reg))return;vatDoc({title:reg?'TAX INVOICE':'INVOICE',ar:reg&&(!UX||MCTX.arabic())?'فاتورة ضريبية':'',no:r.no,plabel:'Customer',party:{n:r.party,a:r.addr,t:r.trn},rate:vpI(r),vat:(r.vatx!='No'&&r.vat!==undefined&&r.vat!==null&&r.vat!=='')?S(r.vat):null,amt:r.amt,desc:r.desc,abs:S(r.absamt)>0?{gross:S(r.gross)||S(r.amt)+S(r.absamt),ded:r.absamt,days:r.absd,n:r.absn}:null,
    meta:[['Invoice number',r.no],['Date of issue',r.date],['Date of supply',sd],['Payment due',r.due]]})};
- const _prn=prn;prn=async function(i){const n=DB.notes[i],o=DB.invoices.find(x=>x.no==n.inv);if(!o||!isS(o))return _prn(i);const UX=window.MCTX&&MCTX.on(),reg=(UX?MCTX.reg(DB.settings.trn):trnOk())&&vrN(n)>0,cr=String(n.type).startsWith('Credit');
+ const _prn=prn;prn=async function(i){const n=DB.notes[i],o=linkedInvoice(n);if(!o||!isS(o))return _prn(i);const UX=window.MCTX&&MCTX.on(),reg=(UX?MCTX.reg(DB.settings.trn):trnOk())&&vrN(n)>0,cr=String(n.type).startsWith('Credit');
   if(!String(n.reason||'').trim()&&!await cfm('This note has no reason. UAE tax credit notes must state the reason for the adjustment. Print anyway?'))return;
   vatDoc({title:(reg?'TAX ':'')+(cr?'CREDIT NOTE':'DEBIT NOTE'),ar:(UX&&!MCTX.arabic())?'':reg&&cr?'إشعار دائن ضريبي':reg?'إشعار مدين ضريبي':'',no:n.no,plabel:'Customer',party:{n:o.party,a:o.addr,t:o.trn},rate:vpN(n),vat:vN(n),amt:n.amt,desc:n.type+' against invoice '+n.inv,reason:n.reason,
    meta:[[cr?'Credit note number':'Debit note number',n.no],['Date of issue',n.date],['Original invoice number',n.inv],['Original invoice date',o.date]]})};
@@ -1742,7 +1746,7 @@ function rs(f){const file=f.files&&f.files[0];if(!file)return;const r=new FileRe
      else if(from=='tot'){if(tt.value===''){am.value='';vt.value=''}else{const t=r2((+tt.value||0)/(1+rate));am.value=t;vt.value=r2((+tt.value||0)-t)}}
      else{if(am.value===''){vt.value='';tt.value=''}else{const t=+am.value||0;vt.value=r2(t*rate);tt.value=r2(t+(+vt.value))}}
      show(vt,yes);show(tt,yes)};
-    if(i>=0&&!rec.vatx){const v=DB.invoices.find(x=>x.no==rec.inv),pr=v?vpI(v):(+DB.settings.vat||0);vx.value=pr>0?'Yes':'No'}
+    if(i>=0&&!rec.vatx){const v=linkedInvoice(rec),pr=v?vpI(v):(+DB.settings.vat||0);vx.value=pr>0?'Yes':'No'}
     sync('amt');
     vx.addEventListener('change',()=>sync('amt'));
     am.addEventListener('input',()=>sync('amt'));
@@ -1837,7 +1841,7 @@ function rs(f){const file=f.files&&f.files[0];if(!file)return;const r=new FileRe
  window.dayBookRows=function(){
   const d10=d=>String(d||'').slice(0,10),inR=d=>{d=d10(d);return !!d&&d>=DBK.f&&d<=DBK.t},rows=[],
   P=(d,ty,no,pt,dr,cr,ref)=>rows.push({d:d10(d),ty,no:no||'',pt:pt||'',dr:dr||0,cr:cr||0,ref:ref||''}),
-  isSn=n=>{const i=(DB.invoices||[]).find(r=>r.no==n.inv);return !i||isS(i)};
+  isSn=n=>{const i=linkedInvoice(n);return !i||isS(i)};
   (DB.invoices||[]).filter(r=>inR(r.date)).forEach(r=>{const a=S(r.amt)+vI(r);if(isS(r))P(r.date,'Sales invoice',r.no,r.party,a,0,r.desc);else P(r.date,'Purchase bill',r.no,r.party,0,a,r.desc)});
   (DB.receipts||[]).filter(r=>inR(r.date)).forEach(r=>P(r.date,'Receipt',r.no,(r.party||'')+(r.inv?' (against '+r.inv+')':''),0,S(r.amt),[r.pay,r.ref].filter(Boolean).join(' ')));
   (DB.payments||[]).filter(r=>inR(r.date)).forEach(r=>P(r.date,'Payment',r.no,(r.party||'')+(r.inv?' (against '+r.inv+')':''),S(r.amt),0,[r.pay,r.ref].filter(Boolean).join(' ')));
@@ -1857,7 +1861,7 @@ function rs(f){const file=f.files&&f.files[0];if(!file)return;const r=new FileRe
  const _boot=boot;
  boot=async function(){await _boot.apply(this,arguments);
   try{if(!ME||ME.role!='admin')return;
-   const bad=(DB.invoices||[]).filter(v=>v.status=='Paid').map(v=>{const vs=(DB.receipts||[]).concat(DB.payments||[]).filter(x=>x.inv==v.no),p=vs.reduce((a,x)=>a+S(x.amt),0),t=invTotal(v);return vs.length&&p<t-0.01?v.no+': paid '+N(p)+' of '+N(t):null}).filter(Boolean);
+   const bad=(DB.invoices||[]).filter(v=>v.status=='Paid').map(v=>{const vs=(DB.receipts||[]).concat(DB.payments||[]).filter(x=>matchesInvoice(v,x)),p=vs.reduce((a,x)=>a+S(x.amt),0),t=invTotal(v);return vs.length&&p<t-0.01?v.no+': paid '+N(p)+' of '+N(t):null}).filter(Boolean);
    if(bad.length)await say('Check these invoices. They are marked Paid but the vouchers do not cover the full amount:\n\n'+bad.join('\n')+'\n\nOpen Invoices, edit each one and set it to Unpaid.')}catch(e){}};
 })();
 
@@ -2066,7 +2070,7 @@ ${s.bank?`<div data-pa="bk" class="bk" style="${rl('bk','margin:9mm 0 0 14.6mm;f
 })();
 
 /* ===== Print and PDF: every "Print" button gets its own "PDF" button next to it =====
-   Print = the printer window opens.   PDF = a Save As window opens first so you choose where to save the PDF file. */
+   Print and Save as PDF use the browser print dialog; select Save as PDF as the destination. */
 (function(){
  const _open=window.open;let PDFM=false;
  const clean=h=>'<!DOCTYPE html>'+h.replace(/<script[\s\S]*?<\/script>/gi,'');
@@ -2090,17 +2094,19 @@ ${s.bank?`<div data-pa="bk" class="bk" style="${rl('bk','margin:9mm 0 0 14.6mm;f
     setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000)}}
   catch(e){await say('The PDF could not be made: '+e.message+'\n\nPlease use the Print button and choose "Save as PDF" as the printer.')}}
  window.open=function(){const w=_open.apply(window,arguments);
-  if(w&&arguments[0]===''){const dc=w.document.close.bind(w.document),pdf=PDFM,pk=PICK;PDFM=false;PICK=null;
-   w.document.close=function(){dc();
+  if(w&&arguments[0]===''){const dc=w.document.close.bind(w.document);let closed=false,printed=false;
+   const nativePrint=w.print.bind(w);
+   w.print=function(){if(printed)return;printed=true;try{w.focus()}catch(e){}return nativePrint()};
+   w.document.close=function(){if(closed)return;closed=true;dc();
     try{window.ekPdfScale&&window.ekPdfScale(w.document)}catch(e){}
-    setTimeout(()=>{try{w.focus();w.print()}catch(e){}},400)}}
+    setTimeout(()=>{try{w.print()}catch(e){}},400)}}
   return w};
  window.PDFGO=(fn,name)=>{fn()};
  window.pdfPage=()=>{window.print()};
  let q=0;const add=()=>{q=0;document.querySelectorAll('button[onclick]').forEach(b=>{
   if(b.dataset.pdfd||!/print/i.test(b.textContent))return;b.dataset.pdfd=1;
   const c=b.getAttribute('onclick').trim(),n=document.createElement('button');n.type=b.type;n.className=b.className;n.dataset.pdfd=1;
-  n.textContent=/statement/i.test(b.textContent)?'PDF statement':'PDF';n.title='Save as a PDF file (no printer window)';
+  n.textContent='Save as PDF';n.title='Open the print dialog, then select Save as PDF as the destination';
   n.setAttribute('onclick',/^(window\.)?print\(\)$/.test(c)?'pdfPage()':'PDFGO(function(){'+c+'})');b.after(n)})};
  new MutationObserver(()=>{if(!q)q=requestAnimationFrame(add)}).observe(document.body,{childList:true,subtree:true});add();
 })();
@@ -2517,11 +2523,11 @@ boot();
  M.units={t:'Units of measure',f:[['name','Unit name (Nos, Kg, Box ...)'],['kind','Type','sel',['Simple','Compound']],['base','Compound only: made of this unit'],['factor','Compound only: how many of it','num'],['note','Notes']]};
  M.godowns={t:'Godowns / locations',f:[['name','Godown / location name'],['addr','Address / place'],['note','Notes']]};
  M.pricelists={t:'Price lists',f:[['list','Price list name'],['item','Item / service'],['price','Price per unit','num'],['from','Valid from','date'],['to','Valid to (blank = no end)','date']]};
- M.stockmoves={t:'Stock movements',f:[['date','Date','date'],['type','Type','sel',['Opening','Purchase','Sale','Adjustment','Transfer in','Transfer out']],['item','Item'],['godown','Godown'],['batch','Batch no.'],['mfg','Manufacturing date','date'],['exp','Expiry date','date'],['qty','Quantity (+ in, - out)','num'],['ref','Invoice no. / reference'],['note','Notes']]};
+ M.stockmoves={t:'Stock movements',f:[['date','Date','date'],['type','Type','sel',['Opening','Purchase','Sale','Adjustment','Transfer in','Transfer out']],['item','Item'],['godown','Godown'],['batch','Batch no.'],['mfg','Manufacturing date','date'],['exp','Expiry date','date'],['qty','Quantity (+ in, - out)','num'],['unitCost','Incoming unit cost (excl. recoverable VAT)','num'],['ref','Invoice no. / reference'],['note','Notes']]};
  M.inventory.t='Stock items';
  M.inventory.f=[['item','Item / service name'],['kind','Type','sel',['Goods','Raw material','Finished goods','Supplies','Service']],['cat','Stock group'],['unit','Unit'],['qty','Opening balance','num'],['godown','Opening godown'],['min','Reorder level','num'],['cost','Unit cost (what we pay)','num'],['price','Selling price per unit','num'],['batch','Track batch & expiry','sel',['No','Yes']],['sup','Supplier']];
  M.inventory.f.forEach(a=>{if(a[0]=='godown'||a[0]=='sup')a.h=1});
- M.inventory.cx=['In stock now',r=>EK.stockOf(r)];M.inventory.calc=r=>EK.stockOf(r)*S(r.cost);M.inventory.warn=r=>r.kind!='Service'&&EK.stockOf(r)<=S(r.min);
+ M.inventory.cx=['In stock now',r=>EK.stockOf(r)];M.inventory.calc=r=>window.MehraReportEngine?MehraReportEngine.stockValue(DB,r.item):EK.stockOf(r)*S(r.cost);M.inventory.warn=r=>r.kind!='Service'&&EK.stockOf(r)<=S(r.min);
  {const a=['plist','Price list (selling prices)'];a.h=1;const k=M.clients.f.findIndex(x=>x[0]=='sup');M.clients.f.splice(k<0?M.clients.f.length:k+1,0,a)}
  const EK=window.EK={},mv=()=>DB.stockmoves||[];
  EK.godowns=()=>{const a=(DB.godowns||[]).map(x=>String(x.name||'').trim()).filter(Boolean);return a.length?a:['Main store']};
@@ -2553,7 +2559,7 @@ boot();
   const items=(DB.inventory||[]).filter(x=>x.kind!='Service'&&(!q||lc(x.item+' '+x.cat).includes(q)));
   const tq=x=>g?R2(bal.filter(r=>lc(r.item)==lc(x.item)).reduce((a,r)=>a+r.qty,0)):EK.stockOf(x);
   const th=a=>'<tr>'+a.map(x=>'<th>'+x+'</th>').join('')+'</tr>';
-  return `<div class="card"><h3>By item${g?' - '+E(g):' (all godowns)'}</h3><table>${th(['Item','Stock group','Unit','In stock','Reorder level','Value (at cost)','Status'])}${items.map(x=>{const n=tq(x),low=n<=S(x.min);return `<tr${low?' class="x"':''}><td>${E(x.item)}</td><td>${E(x.cat)}</td><td>${E(unitLbl(x.unit))}</td><td>${N(n)}</td><td>${N(x.min)}</td><td>${N(n*S(x.cost))}</td><td>${low?'Low stock':'OK'}</td></tr>`}).join('')||'<tr><td colspan="7" class="m">No stock items yet. Add them in Masters &gt; Stock items.</td></tr>'}</table></div>
+  return `<div class="card"><h3>By item${g?' - '+E(g):' (all godowns)'}</h3><table>${th(['Item','Stock group','Unit','In stock','Reorder level','Value (at cost)','Status'])}${items.map(x=>{const n=tq(x),low=n<=S(x.min);return `<tr${low?' class="x"':''}><td>${E(x.item)}</td><td>${E(x.cat)}</td><td>${E(unitLbl(x.unit))}</td><td>${N(n)}</td><td>${N(x.min)}</td><td>${N(window.MehraReportEngine?MehraReportEngine.stockValue(DB,x.item)*(EK.stockOf(x)?n/EK.stockOf(x):0):n*S(x.cost))}</td><td>${low?'Low stock':'OK'}</td></tr>`}).join('')||'<tr><td colspan="7" class="m">No stock items yet. Add them in Masters &gt; Stock items.</td></tr>'}</table></div>
   <div class="card"><h3>By godown and batch</h3><table>${th(['Item','Godown','Batch','Manufactured','Expiry','Quantity','Status'])}${bal.filter(r=>r.qty!=0).sort((a,b)=>a.item.localeCompare(b.item)||a.godown.localeCompare(b.godown)||String(a.exp||'9999').localeCompare(String(b.exp||'9999'))).map(r=>`<tr><td>${E(r.item)}</td><td>${E(r.godown)}</td><td>${E(r.batch)}</td><td>${E(r.mfg)}</td><td>${E(r.exp)}</td><td>${N(r.qty)}</td><td>${exSt(r)}</td></tr>`).join('')||'<tr><td colspan="7" class="m">No stock in any godown yet.</td></tr>'}</table></div>`};
  window.stockSum=()=>`<div class="bar"><h2>Stock summary</h2><select style="width:auto" onchange="EK.ssg(this.value)"><option value="">All godowns</option>${EK.godowns().map(x=>`<option ${x==SS.g?'selected':''}>${E(x)}</option>`).join('')}</select><input placeholder="Search item / batch" value="${E(SS.q)}" oninput="EK.ssq(this.value)"><button class="p" onclick="EK.transfer()">Transfer between godowns</button><button onclick="print()">Print</button></div><div id="ssb">${ssBody()}</div>`;
  EK.ssg=v=>{SS.g=v;$('#ssb').innerHTML=ssBody()};EK.ssq=v=>{SS.q=v;$('#ssb').innerHTML=ssBody()};
@@ -2600,7 +2606,7 @@ boot();
     add.push({date:o.date||today(),type:bill?'Purchase':'Sale',item:it.item,godown:l.gd||EK.defGd(),batch:l.bt||'',mfg:l.mf||'',exp:l.ex||'',qty:(bill?1:-1)*S(l.qty),ref:o.no,note:o.party||'',invId:sv._id})})}
   if(del.length)await _op('stockmoves','del',del);if(add.length)await _op('stockmoves','put',add)};
  op=async function(col,kind,data){const r=await _op.apply(this,arguments);
-  if(r!==false&&col=='invoices'&&(kind=='put'||kind=='del')){try{await EK.post(kind,data)}catch(e){console.error(e)}}
+  if(!SRV&&r!==false&&col=='invoices'&&(kind=='put'||kind=='del')){try{await EK.post(kind,data)}catch(e){console.error(e)}}
   return r};
  /* ---- before saving an invoice: batch required, warn when stock is not enough ---- */
  const _ok=ok;
@@ -2664,7 +2670,7 @@ boot();
  const moves=(col,r)=>{const V=T[col],out=[],dg=EK.defGd();
   const mk=(l,it,type,gd,q,keep,src)=>{let mf=l.mfg||'',ex=l.exp||'',bt=window.EKLOT(it)?String(l.batch||''):'';
    if(!keep&&bt){const b=EK.batches(it.item,src||gd).find(x=>x.batch==bt);if(b){mf=b.mfg||mf;ex=b.exp||ex}}
-   return{date:r.date||today(),type,item:it.item,godown:gd||dg,batch:bt,mfg:bt?mf:'',exp:bt?ex:'',qty:R2(q),ref:r.no,note:(r.party||'')+(r.note?(r.party?' | ':'')+r.note:''),vchId:r._id,vchCol:col}};
+   return{date:r.date||today(),type,item:it.item,godown:gd||dg,batch:bt,mfg:bt?mf:'',exp:bt?ex:'',qty:R2(q),...(q>0&&col==='receiptnotes'?{unitCost:S(l.rate),valueCents:Math.round(S(l.rate)*q*100)}:{}),ref:r.no,note:(r.party||'')+(r.note?(r.party?' | ':'')+r.note:''),vchId:r._id,vchCol:col}};
   rows(r).forEach(l=>{const it=itemOf(l.item);if(!stk(it))return;const q=S(l.qty),gd=l.godown||dg;
    if(V.kind=='in'||V.kind=='out'){if(q>0)out.push(mk(l,it,V.type,gd,V.dir*q,V.kind=='in'))}
    else if(V.kind=='sj'){
@@ -2678,7 +2684,7 @@ boot();
  /* deleting a voucher also removes its stock lines */
  const _op=op;
  op=async function(col,kind,data){
-  if(T[col]&&kind=='del'){const ids=new Set(data),old=(DB.stockmoves||[]).filter(m=>m.vchId&&ids.has(m.vchId)).map(m=>m._id);if(old.length)await _op('stockmoves','del',old)}
+  if(!SRV&&T[col]&&kind=='del'){const ids=new Set(data),old=(DB.stockmoves||[]).filter(m=>m.vchId&&ids.has(m.vchId)).map(m=>m._id);if(old.length)await _op('stockmoves','del',old)}
   return _op.apply(this,arguments)};
 
  /* an invoice that points at a delivery / receipt note must not move the same stock a second time */
@@ -2686,7 +2692,7 @@ boot();
    if(kind=='del')return _p.apply(this,arguments);
    const keep=[],skip=[];data.forEach(o=>(String(o.dnref||'').trim()?skip:keep).push(o));
    if(keep.length)await _p.call(this,kind,keep);
-   for(const o of skip){const sv=o._id?DB.invoices.find(x=>x._id==o._id):DB.invoices.filter(x=>x.no==o.no&&x.type==o.type).pop();
+   if(SRV)return;for(const o of skip){const sv=o._id?DB.invoices.find(x=>x._id==o._id):DB.invoices.filter(x=>x.no==o.no&&x.type==o.type).pop();
     if(sv){const old=(DB.stockmoves||[]).filter(m=>m.invId==sv._id).map(m=>m._id);if(old.length)await op('stockmoves','del',old)}}}}
  {const _ok=ok;ok=function(e,i){
    if(cur=='invoices'){const f=e.target&&e.target.querySelector&&e.target.querySelector('[name="dnref"]');
@@ -2857,9 +2863,9 @@ boot();
     const over=Object.keys(mine).map(k=>{const free=R2((ord[k]||0)-(d[k]||0));return mine[k]>free+1e-9?(out.find(l=>lc(l.item)==k).item)+': order balance '+Math.max(0,free)+', this voucher '+mine[k]:''}).filter(Boolean);
     if(over.length&&!await cfm('More than the order still needs:\n\n'+over.join('\n')+'\n\nSave anyway?'))return false}}
   rec.lines=JSON.stringify({rows:out});
-  await op(col,'put',[rec]);
+  if(await op(col,'put',[rec])===false)return false;
   const saved=(DB[col]||[]).find(x=>x._id==rec._id)||rec;
-  if(V.kind!='order')await syncMoves(col,{...saved,lines:rec.lines});
+  if(!SRV&&V.kind!='order')await syncMoves(col,{...saved,lines:rec.lines});
   $('#dlg').close();if(T[cur])tbl();return false};
 
  /* ---------- print ---------- */
@@ -3242,7 +3248,7 @@ boot();
  const rev=m=>sum(sales().filter(v=>String(v.date||'').startsWith(m)),v=>S(v.amt)),
   expM=m=>(DB.expenses||[]).filter(e=>String(e.date||'').startsWith(m)),
   payM=m=>sum((DB.payroll||[]).filter(p=>p.month==m),r=>M.payroll.calc(r));
- const balOf=v=>{if(v.status=='Paid')return 0;const paid=sum((DB.receipts||[]).filter(x=>x.inv==v.no),x=>S(x.amt));return Math.max(0,R2(invTotal(v)-paid))};
+ const balOf=v=>{if(v.status=='Paid')return 0;const paid=sum((DB.receipts||[]).filter(x=>matchesInvoice(v,x)),x=>S(x.amt));return Math.max(0,R2(invTotal(v)-paid))};
  const openSales=()=>sales().map(v=>({v,b:balOf(v)})).filter(x=>x.b>0.5);
  const insights=()=>{const out=[],ms=lastMonths(6),last=ms[5],prev=ms.slice(2,5),T=today();
   const add=(l,t,d)=>out.push({l,t,d});
@@ -3352,7 +3358,7 @@ boot();
    const upd=[],cs=DB.cheques||[];
    DB.invoices.forEach(v=>{
     if(!v.no)return;
-    const sale=isS(v),mv=((sale?DB.receipts:DB.payments)||[]).filter(x=>x.inv==v.no),vp=mv.reduce((a,x)=>a+S(x.amt),0),
+    const sale=isS(v),mv=((sale?DB.receipts:DB.payments)||[]).filter(x=>matchesInvoice(v,x)),vp=mv.reduce((a,x)=>a+S(x.amt),0),
      mc=cs.filter(x=>x.status=='Cleared'&&!x.vchId&&String(x.type).startsWith('Issued')==!sale&&x.ref&&billKey(x.ref)==billKey(v.no)),
      cp=mc.reduce((a,x)=>a+S(x.amt),0),paid=Math.max(vp,cp),tot=invTotal(v);
     let ns=v.status,pd=v.pd||'';
@@ -3442,7 +3448,7 @@ window.EKB=function(){const s=(typeof DB!=='undefined'&&DB&&DB.settings)||{},co=
   else if(c=='receipts'||c=='payments'){const cli=c=='receipts',m=find(f.party,cli?DB.clients:DB.suppliers,'name');
    rec={no:'',date:f.date||today(),party:m.r?m.r.name:(f.party||''),inv:f.inv||'',vatx:'No',taxable:nz(f.amt)||'',vat:0,amt:nz(f.amt)||'',pay:['Cash','Bank transfer','Cheque','Card'].includes(f.pay)?f.pay:'Bank transfer',ref:f.ref||'',acct:'',bdate:'',note:f.note||''};
    if(!(nz(rec.amt)>0))err='Amount is missing';else if(!rec.party&&!rec.inv)err='Say who the money is '+(cli?'from':'to');if(f.party&&!m.r)w.push('"'+f.party+'" is not in your '+(cli?'client':'supplier')+' list');
-   if(rec.inv&&!DB.invoices.some(x=>x.no==rec.inv))w.push('Invoice '+rec.inv+' was not found')}
+   if(rec.inv&&!DB.invoices.some(x=>matchesInvoice(x,rec)))w.push('Invoice '+rec.inv+' was not found')}
   else if(c=='journal'){rec={no:'',date:f.date||today(),dr:f.dr||'',cr:f.cr||'',amt:nz(f.amt)||'',note:f.note||''};
    if(!rec.dr||!rec.cr||norm(rec.dr)==norm(rec.cr)||!(nz(rec.amt)>0))err='Needs a debit account, a different credit account and an amount';
    [rec.dr,rec.cr].forEach(a=>{if(a&&!DB.ledgers.some(l=>norm(l.name)==norm(a))&&!DB.clients.some(l=>norm(l.name)==norm(a))&&!DB.suppliers.some(l=>norm(l.name)==norm(a)))w.push('Account "'+a+'" is not in Ledgers yet')})}
@@ -3517,8 +3523,8 @@ window.EKB=function(){const s=(typeof DB!=='undefined'&&DB&&DB.settings)||{},co=
  const CL=window.CL={od:true,q:''};
  const TPL='Dear {client}, this is a friendly reminder from {company}. Invoice(s) {invoices} with a balance of {currency} {amount} {status}. Kindly arrange the payment at your earliest convenience. Thank you.';
  function outstanding(){const T0=today(),m=new Map();
-  sales().forEach(v=>{const rec=(DB.receipts||[]).filter(x=>x.inv==v.no).reduce((a,x)=>a+S(x.amt),0),b=R2(invTotal(v)-rec);if(b<=0.01)return;const k=lc(v.party),g=m.get(k)||{name:v.party,inv:[],tot:0,max:0,mob:'',email:''};const dd=v.due&&v.due<T0?Math.floor((new Date(T0)-new Date(v.due))/864e5):0;g.inv.push({no:v.no,b,dd,due:v.due});g.tot=R2(g.tot+b);g.max=Math.max(g.max,dd);if(!g.mob&&v.mob)g.mob=v.mob;if(!g.email&&v.email)g.email=v.email;m.set(k,g)});
-  const unr={};(DB.receipts||[]).forEach(x=>{if(!x.party||(x.inv&&DB.invoices.some(i=>i.no==x.inv&&isS(i))))return;const k=lc(x.party);unr[k]=(unr[k]||0)+S(x.amt)});   // receipts with only a party name: take them off that client's balance too
+  sales().forEach(v=>{const rec=(DB.receipts||[]).filter(x=>matchesInvoice(v,x)).reduce((a,x)=>a+S(x.amt),0),b=R2(invTotal(v)-rec);if(b<=0.01)return;const k=lc(v.party),g=m.get(k)||{name:v.party,inv:[],tot:0,max:0,mob:'',email:''};const dd=v.due&&v.due<T0?Math.floor((new Date(T0)-new Date(v.due))/864e5):0;g.inv.push({no:v.no,b,dd,due:v.due});g.tot=R2(g.tot+b);g.max=Math.max(g.max,dd);if(!g.mob&&v.mob)g.mob=v.mob;if(!g.email&&v.email)g.email=v.email;m.set(k,g)});
+  const unr={};(DB.receipts||[]).forEach(x=>{if(!x.party||(x.inv&&DB.invoices.some(i=>matchesInvoice(i,x)&&isS(i))))return;const k=lc(x.party);unr[k]=(unr[k]||0)+S(x.amt)});   // receipts with only a party name: take them off that client's balance too
   m.forEach((g,k)=>{const u=Math.min(unr[k]||0,g.tot);if(u>0.004){g.tot=R2(g.tot-u);g.un=u}if(g.tot<=0.01)m.delete(k)});
   m.forEach(g=>{const c=byName(DB.clients,g.name)||{},l=byName(DB.ledgers,g.name)||{};g.mob=g.mob||c.mob||c.phone||l.phone||'';g.email=g.email||c.email||l.email||''});
   return [...m.values()].sort((a,b)=>b.max-a.max||b.tot-a.tot)}
@@ -3721,17 +3727,19 @@ const fils=x=>Math.sign(+x||0)*Math.round(Math.abs(+x||0)*100+1e-7)/100;        
 const ISO=d=>/^\d{4}-\d{2}-\d{2}$/.test(String(d||''));
 const sameP=(a,b)=>low(a)==low(b);
 /* the invoice a note or receipt belongs to: same number, preferring the same party (a bill and a sale may share a number) */
-function invOf(no,party,sale){if(!no)return null;const c=(IX?IX.inv.get(String(no)):(DB.invoices||[]).filter(i=>i.no==no))||[],m=sale===undefined?c:c.filter(i=>isS(i)==sale);return m.find(i=>sameP(i.party,party))||m[0]||null}
-const recOf=no=>(IX?IX.rec.get(String(no)):(DB.receipts||[]).filter(x=>x.inv==no))||[];
+function invOf(no,party,sale){if(!no)return null;const c=(IX?IX.inv.get(low(no)):(DB.invoices||[]).filter(i=>low(i.no)==low(no)))||[],m=c.filter(i=>(sale===undefined||isS(i)==sale)&&(!String(party||'').trim()||sameP(i.party,party)));return m.length===1?m[0]:null}
+const recOf=no=>(IX?IX.rec.get(low(no)):(DB.receipts||[]).filter(x=>low(x.inv)==low(no)))||[];
 let IX=null;
 /* VAT contained in money received before the invoice / supply date */
 function advVat(x,i){const sv=x.vatx!='No'?S(x.vat):0;if(sv>0)return sv;const iv=vI(i),tot=S(i.amt)+iv;return iv>0&&tot>0?fils(S(x.amt)*iv/tot):0}
-function advances(i){const d=taxDate(i);return recOf(i.no).filter(x=>x.date&&x.date<d&&invOf(x.inv,x.party,true)===i).sort((a,b)=>a.date.localeCompare(b.date)||String(a.no).localeCompare(String(b.no)))}
+const vatLive=r=>!r.void&&!r.cancelled&&!['Draft','Void','Cancelled','Canceled'].includes(r.status);
+function vatCheque(r){if(r.pay!=='Cheque')return vatLive(r)?r:null;const c=(DB.cheques||[]).find(x=>String(x.vchId)===String(r._id)&&x.status==='Cleared');if(!c)return null;const d=[r.odate||r.date,c.clearedDate||c.date].sort().pop();return {...r,amt:Number(r.amt)||Number(r.bamt)||Number(c.amt),void:false,date:d}}
+function advances(i){const d=taxDate(i);return recOf(i.no).map(vatCheque).filter(x=>x&&x.date&&x.date<d&&invOf(x.inv,x.party,true)===i).sort((a,b)=>a.date.localeCompare(b.date)||String(a.no).localeCompare(String(b.no)))}
 
 /* ---- the posting engine: what one voucher does to the VAT ledgers and to the return ----
    returns {p:[{k,dr,cr}], l:[{box,type,net,vat,em}], x:[problems], blk, risk, d, no, party}               */
 function post(col,r){
- const o={p:[],l:[],x:[],blk:0,risk:0,d:'',no:r.no||'',party:r.party||'',col};
+ const o={p:[],l:[],x:[],blk:0,risk:0,d:'',no:r.no||'',party:r.party||'',col};if(['receipts','payments'].includes(col)&&r.pay==='Cheque'){r=vatCheque(r);if(!r)return o;}if(!vatLive(r))return o;
  const dr=(k,v)=>{v=R2(v);if(v)o.p.push({k,dr:v>0?v:0,cr:v<0?-v:0})},cr=(k,v)=>dr(k,-v);
  const line=(box,type,net,vat,em)=>o.l.push({box,type,net:R2(net),vat:R2(vat),em});
  const output=(type,net,vat,em)=>{line(bx(em),type,net,vat,em);cr('out',vat)};
@@ -3772,6 +3780,7 @@ function post(col,r){
    if(isSelf(t))self(t,'Note',net,!blocked(i));else if(v){if(blocked(i))block('Note',net,v);else input('Note',net,v)}else line('-','Note (no VAT)',net,0)}
  }
  else if(col=='expenses'||col=='maintenance'){
+  if(col==='expenses'&&r.cat==='Staff advance')return o;
   o.d=r.date||'';const m=col=='maintenance',type=m?'Maintenance':'Expense',total=S(m?r.cost:r.amt),t=r.ptr||'';o.no=r.tinv||'';if(m)o.party=r.by||r.asset||'';
   if(m&&!r.vatx&&!isSelf(t))return o;                       /* maintenance entered before VAT fields existed: no VAT */
   if(isSelf(t)){self(t,type,total,!blocked(r));return o}
@@ -3803,7 +3812,7 @@ function post(col,r){
  }
  return o}
 const COLV=['invoices','notes','expenses','maintenance','receipts','payments','journal'];
-const index=()=>{const g=(a,k)=>{const m=new Map();(a||[]).forEach(r=>{const n=String(r[k]||'');if(!n)return;m.has(n)?m.get(n).push(r):m.set(n,[r])});return m};return{inv:g(DB.invoices,'no'),rec:g(DB.receipts,'inv')}};
+const index=()=>{const g=(a,k)=>{const m=new Map();(a||[]).forEach(r=>{const n=low(r[k]);if(!n)return;m.has(n)?m.get(n).push(r):m.set(n,[r])});return m};return{inv:g(DB.invoices,'no'),rec:g(DB.receipts,'inv')}};
 const all=()=>{const o=[];IX=index();try{COLV.forEach(c=>(DB[c]||[]).forEach(r=>o.push([post(c,r),r])))}finally{IX=null}return o};
 const LBL={invoices:'Invoice',notes:'Note',expenses:'Expense',maintenance:'Maintenance',receipts:'Receipt',payments:'Payment',journal:'Journal'};
 const docOf=(c,r)=>r.no||r.tinv||LBL[c];
@@ -3840,7 +3849,7 @@ function vat201(f,t){
  const o8n=R2(em('n')+T['3'].n+T['4'].n+T['5'].n+T['6'].n+T['7'].n),o8v=R2(em('v')+T['3'].v+T['6'].v+T['7'].v),i11n=R2(T['9'].n+T['10'].n),i11v=R2(T['9'].v+T['10'].v);
  return{B,T,Z:T['4'].n,EX:T['5'].n,I9n:T['9'].n,I9v:T['9'].v,o8n,outV:o8v,i11n,inV:i11v,net:R2(o8v-i11v),risk:R2(risk),blk:R2(blk),L:Ls,X,f,t}}
 function problems(f,t){const X=[],inP=d=>d>=f&&d<=t,seen=new Map(),dup=(key,who,d)=>{const p=seen.get(key);if(p){if(inP(d)||inP(p.d))X.push([who,'Possible duplicate of '+p.who+': the same VAT may be counted twice'])}else seen.set(key,{who,d})};
- (DB.invoices||[]).forEach(r=>{if(!r.no||!(vI(r)>0))return;isS(r)?dup('S|'+low(r.no),'Invoice '+r.no,taxDate(r)):dup('P|'+low(r.party)+'|'+low(r.no),'Bill '+r.no,r.date)});
+ (DB.invoices||[]).forEach(r=>{if(!vatLive(r)||!r.no||!(vI(r)>0))return;isS(r)?dup('S|'+low(r.no),'Invoice '+r.no,taxDate(r)):dup('P|'+low(r.party)+'|'+low(r.no),'Bill '+r.no,r.date)});
  (DB.expenses||[]).forEach(r=>{if(r.tinv&&r.vatx!='No'&&S(r.vat)>0)dup('P|'+low(r.party)+'|'+low(r.tinv),'Expense '+r.tinv,r.date)});
  (DB.maintenance||[]).forEach(r=>{if(r.tinv&&r.vatx=='Yes')dup('P|'+low(r.by||r.asset)+'|'+low(r.tinv),'Maintenance '+r.tinv,r.date)});
  COLV.forEach(c=>(DB[c]||[]).forEach(r=>{const d=c=='invoices'?taxDate(r):r.date;if(!ISO(d)&&(S(r.vat)>0||(c=='invoices'&&vI(r)>0)))X.push([LBL[c]+' '+(r.no||r.desc||''),'Date "'+(d||'')+'" is missing or not YYYY-MM-DD: its VAT is in no return and no VAT ledger'])}));
@@ -4582,7 +4591,7 @@ function lines(p){
  const cost=(col,r)=>window.EKVAT?EKVAT.costOf(col,r):S(col=='maintenance'?r.cost:r.amt);
  const add=(col,r,kind,date,ref,desc,amt,tag)=>L.push({col,id:r._id,date,ref:ref||'',desc:desc||'',kind,amt:R2(amt),tag:tag||''});
  (DB.invoices||[]).filter(r=>inR(r.date)).forEach(r=>isS(r)?add('invoices',r,'rev',r.date,r.no,r.party,S(r.amt)):add('invoices',r,'bill',r.date,r.no,(r.party||'')+(r.desc?' - '+r.desc:''),cost('invoices',r),r.ct));
- nt.filter(n=>inR(n.date)).forEach(n=>{const i=(DB.invoices||[]).find(r=>r.no==n.inv),sg=isCr(n)?-1:1;
+ nt.filter(n=>inR(n.date)).forEach(n=>{const i=linkedInvoice(n),sg=isCr(n)?-1:1;
   !i||isS(i)?add('notes',n,'rev',n.date,n.no,n.party,sg*S(n.amt)):add('notes',n,'bill',n.date,n.no,n.party,cost('notes',n),i.ct)});
  (DB.payroll||[]).filter(r=>inR(r.month+'-01')).forEach(r=>add('payroll',r,'staff',r.month+'-01',r.month,r.emp,earn(r)+S(r.allow)+S(r.ot)-(S(r.ded)-S(r.advr))));
  (DB.expenses||[]).filter(r=>inR(r.date)).forEach(r=>add('expenses',r,'exp',r.date,r.tinv,[r.cat,r.desc,r.party].filter(Boolean).join(' - '),cost('expenses',r),r.ct));
@@ -4848,12 +4857,15 @@ function sifData(mo){
  const seen=new Set();
  rows.forEach(w=>{const e=DB.employees.find(x=>x.name==w.name);if(!e)return err.push((w.name||'(blank row)')+': not found in Employees.');
   const m={...e,pno:w.pno||e.pno,wacct:w.acct||e.wacct},bad=empIssues(m);if(bad.length)return err.push(e.name+': '+bad.join(', ')+'.');
-  const net=R2(S(w.fx)+S(w.vr)>0?S(w.fx)+S(w.vr):S(w.net));if(!(net>0))return err.push(e.name+': salary is zero or negative.');
+  const money=v=>v==null||String(v).trim()===''?0:/^\d+(?:\.\d{1,2})?$/.test(String(v).trim())&&Number(v)<=999999999999?Number(v):NaN;
+  const f0=money(w.fx),v0=money(w.vr),n0=money(w.net);if(![f0,v0,n0].every(Number.isFinite))return err.push(e.name+': invalid or negative salary amount.');
+  const split=R2(f0+v0)>0,net=R2(split?f0+v0:n0);if(split&&n0>0&&Math.abs(net-n0)>0.005)return err.push(e.name+': fixed and variable salary do not match total.');
+  if(!(net>0))return err.push(e.name+': salary is zero or negative.');
   const id=dig(m.pno);if(seen.has(id))return err.push(e.name+': the same person code is used twice.');seen.add(id);
-  const fx=S(w.fx)>0?R2(S(w.fx)):R2(Math.min(net,S(e.basic)+S(e.allow))),vr=R2(net-fx),lv=monthLeave(e,mo).noPay;
+  const fx=split?R2(f0):R2(Math.max(0,Math.min(net,S(e.basic)+S(e.allow)))),vr=R2(net-fx),lv=monthLeave(e,mo).noPay;
   total=R2(total+net);edr.push(['EDR',id,dig(m.route),String(m.wacct).replace(/\s/g,'').toUpperCase(),mo+'-01',mo+'-'+dim(mo),dim(mo),fx.toFixed(2),vr.toFixed(2),lv])});
  return {err,edr,total}}
-function sifText(mo,now){const d=sifData(mo),p=n=>String(n).padStart(2,'0'),date=now.getFullYear()+'-'+p(now.getMonth()+1)+'-'+p(now.getDate()),hm=p(now.getHours())+p(now.getMinutes());
+function sifText(mo,now){const d=sifData(mo);if(d.err.length)throw Error(d.err.join('; '));const p=n=>String(n).padStart(2,'0'),date=now.getFullYear()+'-'+p(now.getMonth()+1)+'-'+p(now.getDate()),hm=p(now.getHours())+p(now.getMinutes());
  const scr=['SCR',estId(),dig(L().route),date,hm,mo.slice(5)+mo.slice(0,4),d.edr.length,d.total.toFixed(2),'AED'];
  return {name:estId()+date.slice(2).replace(/-/g,'')+hm+p(now.getSeconds())+'.SIF',text:d.edr.concat([scr]).map(r=>r.join(',')).join('\r\n')+'\r\n'}}
 /* staff whose pay for the month is under the minimum share of the wage due */
@@ -5274,12 +5286,12 @@ function ekHeld(v){if(!v||!v.void)return '';const c=(DB.cheques||[]).find(q=>q.v
  async function billFix(col,no){
   const iss=col=='payments',b=DB.invoices.find(x=>isS(x)!=iss&&billKey(x.no)==billKey(no));
   if(!b||(b.status!='Paid'&&b.status!='Partially paid'))return;
-  const vp=(DB[col]||[]).filter(x=>x.inv==b.no).reduce((a,x)=>a+S(x.amt),0),
+  const vp=(DB[col]||[]).filter(x=>matchesInvoice(b,x)).reduce((a,x)=>a+S(x.amt),0),
    cp=(DB.cheques||[]).filter(x=>x.status=='Cleared'&&!x.vchId&&colOf(x)==col&&x.ref&&billKey(x.ref)==billKey(b.no)).reduce((a,x)=>a+S(x.amt),0),paid=Math.max(vp,cp),
    st=paid>=invTotal(b)-0.01?'Paid':paid>0.005?'Partially paid':'Unpaid';
   if(st!=b.status)await _op('invoices','put',[{...b,status:st,pd:st=='Paid'?b.pd:''}])}
  async function run(){
-  if(typeof DB==='undefined'||!DB||(SRV&&!TOK)||!ME||ME.role!='admin')return;
+  if(typeof DB==='undefined'||!DB||SRV||!ME||ME.role!='admin')return;
   let changed=false;const say0=window.say;
   for(const col of['receipts','payments'])for(const v of[...(DB[col]||[])]){
    if(FAIL[v._id]>Date.now())continue;
@@ -5414,7 +5426,7 @@ window.cancelInv=async function(i){const r=DB.invoices[i];if(!r||!isS(r))return;
  const done=(DB.notes||[]).filter(n=>String(n.type).startsWith('Credit')&&String(n.inv||'').trim().toLowerCase()==String(r.no||'').trim().toLowerCase()&&sameParty(n.party,r.party));
  const cr=done.reduce((a,n)=>a+S(n.amt),0),rem=round2(S(r.amt)-cr);
  if(rem<=0.004)return await say('Invoice '+r.no+' is already fully credited.');
- const vat=cr>0?round2(rem*vrI(r)):vI(r),tot=round2(rem+vat),paid=(DB.receipts||[]).some(v=>String(v.inv||'').trim().toLowerCase()==String(r.no||'').trim().toLowerCase());
+ const vat=round2(Math.max(0,vI(r)-done.reduce((a,n)=>a+vN(n),0))),tot=round2(rem+vat),paid=(DB.receipts||[]).some(v=>String(v.inv||'').trim().toLowerCase()==String(r.no||'').trim().toLowerCase());
  if(!await cfm('Cancel invoice '+r.no+' ('+r.party+')?\n\nA credit note for '+N(tot)+' (incl. VAT '+N(vat)+') will be created against it. The invoice number stays in your records.'+(paid?'\n\nA receipt exists for this invoice: any money already received must be refunded or settled separately.':'')+'\n\nCancel invoice anyway?'))return;
  const rec={no:nextNo('notes','CN'),type:'Credit note',inv:r.no,party:r.party,date:today(),vatx:vat>0?'Yes':'No',amt:String(rem),vat:String(vat),tot:String(tot),reason:'Cancellation of invoice '+r.no};
  if(await op('notes','put',[rec])===false)return;
@@ -5437,30 +5449,49 @@ window.ekRunRecurring=async function(){
  const due=(DB.recurring||[]).filter(r=>r.status=='Active'&&r.next&&r.next<=today());if(!due.length)return say('No active recurring invoices are due today.');
  if(!await cfm('Generate '+due.length+' recurring invoice(s) due on or before today?'))return;
  const created=[];
- for(const r of due){const date=r.next,days=Math.max(0,+r.dueDays||30),d=new Date(date+'T00:00:00');
-  const dueDate=new Date(d);dueDate.setDate(dueDate.getDate()+days);
-  const no=nextNo('invoices','INV'),amt=+r.amt||0,vat=r.vatx=='Yes'?(+r.vat||Math.round(amt*(+DB.settings.vat||5))/100):0;
+ for(const r of due){const date=r.next,days=Math.max(0,r.dueDays===''||r.dueDays==null?30:+r.dueDays),d=new Date(date+'T00:00:00');
+  const dueDate=new Date(date+'T00:00:00Z');dueDate.setUTCDate(dueDate.getUTCDate()+days);
+  const existing=DB.invoices.find(i=>String(i.recurringId)===String(r._id)&&i.date===date),no=existing?.no||nextNo('invoices','INV'),amt=+r.amt||0,vat=r.vatx=='Yes'?(r.vat!==undefined&&r.vat!==''?+r.vat:Math.round(amt*(+DB.settings.vat||0))/100):0;
   const inv={no,type:'Sales (to client)',party:r.party||'',addr:'',date,due:dueDate.toISOString().slice(0,10),desc:r.desc||r.site||r.name||'Recurring service',amt:String(amt),vatx:r.vatx||'No',vat:String(vat),tot:String(amt+vat),status:'Unpaid',recurringId:r._id};
-  if(await op('invoices','put',[inv])===false)return;created.push(no);
-  let next=new Date(date+'T00:00:00');if(r.frequency=='Quarterly')next.setMonth(next.getMonth()+3);else if(r.frequency=='Yearly')next.setFullYear(next.getFullYear()+1);else next.setMonth(next.getMonth()+1);
+  if(!existing){if(await op('invoices','put',[inv])===false)return;created.push(no);}
+  const step=r.frequency=='Quarterly'?3:r.frequency=='Yearly'?12:1,anchor=r.anchorDay||Number(date.slice(8,10));let next=new Date(Date.UTC(Number(date.slice(0,4)),Number(date.slice(5,7))-1+step,1));const end=new Date(Date.UTC(next.getUTCFullYear(),next.getUTCMonth()+1,0)).getUTCDate();next.setUTCDate(Math.min(anchor,end));r.anchorDay=anchor;
   await op('recurring','put',[{...r,next:next.toISOString().slice(0,10),lastNo:no}]);
  }
  await say('Created '+created.length+' invoice(s): '+created.join(', '));show('invoices');
 };
 window.ekQuoteConvert=async function(){const qs=(DB.quotations||[]).filter(q=>q.status=='Accepted'&&!q.convertedInvoice);if(!qs.length)return say('No accepted quotation is waiting to be converted.');
  const pick=prompt('Enter quotation number to convert:\n'+qs.map(q=>q.no+' — '+q.party).join('\n'));if(!pick)return;const q=qs.find(x=>String(x.no)==pick.trim());if(!q)return say('Quotation number not found or already converted.');
- const no=nextNo('invoices','INV'),date=today(),due=new Date();due.setDate(due.getDate()+30);const inv={no,type:'Sales (to client)',trn:q.trn||'',party:q.party||'',addr:q.addr||'',date,due:due.toISOString().slice(0,10),desc:q.desc||'',amt:String(+q.amt||0),vatx:q.vatx||'No',vat:String(+q.vat||0),tot:String((+q.amt||0)+(+q.vat||0)),status:'Unpaid',quotationNo:q.no};
+ const prev=DB.invoices.find(i=>String(i.quotationNo||'').toLowerCase()===String(q.no||'').toLowerCase());if(prev){await op('quotations','put',[{...q,convertedInvoice:prev.no,status:'Converted'}]);return say('Quotation already invoiced as '+prev.no)}const no=nextNo('invoices','INV'),date=today(),due=new Date();due.setDate(due.getDate()+30);const inv={no,type:'Sales (to client)',trn:q.trn||'',party:q.party||'',addr:q.addr||'',date,due:due.toISOString().slice(0,10),desc:q.desc||'',amt:String(+q.amt||0),vatx:q.vatx||'No',vat:String(+q.vat||0),tot:String((+q.amt||0)+(+q.vat||0)),status:'Unpaid',quotationNo:q.no};
  if(await op('invoices','put',[inv])===false)return;await op('quotations','put',[{...q,convertedInvoice:no,status:'Converted'}]);await say('Quotation '+q.no+' converted to invoice '+no+'.');show('invoices');
 };
 window.ekImportBankCsv=function(){const d=$('#dlg');d.innerHTML=`<form method="dialog" onsubmit="return window.ekBankCsvGo(event)"><h3>Import bank statement CSV</h3><p class="m">CSV must contain a header row. Supported headers: date, account, description, reference, debit, credit, balance. Amounts should be numbers.</p><label>CSV file<input name="file" type="file" accept=".csv,text/csv" required></label><div class="a"><button type="button" onclick="dlg.close()">Cancel</button><button class="p">Import</button></div></form>`;d.showModal()};
-window.ekBankCsvGo=async function(e){e.preventDefault();const file=e.target.file.files[0];if(!file)return false;const txt=await file.text(),lines=txt.replace(/^\ufeff/,'').split(/\r?\n/).filter(x=>x.trim());if(lines.length<2)return say('The CSV has no transaction rows.');
- const parse=line=>{const out=[];let v='',q=false;for(let i=0;i<line.length;i++){const c=line[i];if(c=='"'&&line[i+1]=='"'&&q){v+='"';i++}else if(c=='"')q=!q;else if(c==','&&!q){out.push(v);v=''}else v+=c}out.push(v);return out};
- const heads=parse(lines.shift()).map(x=>x.trim().toLowerCase()),ix=k=>heads.indexOf(k),val=(a,k)=>ix(k)<0?'':String(a[ix(k)]||'').trim(),rows=[];
- for(const line of lines){const a=parse(line);if(!val(a,'date'))continue;rows.push({date:val(a,'date'),account:val(a,'account'),description:val(a,'description'),reference:val(a,'reference'),debit:val(a,'debit').replace(/,/g,'')||0,credit:val(a,'credit').replace(/,/g,'')||0,balance:val(a,'balance').replace(/,/g,'')||0,matched:'No',source:file.name})}
- if(!rows.length)return say('No valid rows found. Check that the CSV has a date column.');if(await op('bankstatements','put',rows)===false)return false;dlg.close();tbl();await say(rows.length+' bank statement line(s) imported. Please reconcile them against your receipts and payments.');return false;
+window.ekBankCsvGo=async function(e){e.preventDefault();const file=e.target.file.files[0];if(!file)return false;
+ const txt=await file.text(),readCSV=t=>{let rows=[],row=[],v='',quoted=false,closed=false;
+ const field=()=>{row.push(v);v='';closed=false},record=()=>{field();if(row.some(x=>x.trim()))rows.push(row);row=[]};
+ t=t.replace(/^\ufeff/,'');
+ for(let i=0;i<t.length;i++){const c=t[i];
+  if(quoted){if(c==='"'&&t[i+1]==='"'){v+='"';i++}else if(c==='"'){quoted=false;closed=true}else if(c==='\r'&&t[i+1]==='\n'){v+='\n';i++}else v+=c;continue}
+  if(c===','){field();continue}if(c==='\n'||c==='\r'){if(c==='\r'&&t[i+1]==='\n')i++;record();continue}
+  if(c==='"'){if(v!==''||closed)throw Error('Unexpected quotation mark');quoted=true;continue}
+  if(closed){if(c===' '||c==='\t')continue;throw Error('Unexpected text after closing quote')}v+=c
+ }if(quoted)throw Error('Unclosed quoted field');if(v!==''||row.length||closed)record();return rows};
+ let data;try{data=readCSV(txt)}catch(err){return say('Invalid bank CSV: '+err.message+'. Nothing imported.')}
+ if(data.length<2)return say('The CSV has no transaction rows.');
+ const heads=data.shift().map(x=>x.trim().toLowerCase()),ix=k=>heads.indexOf(k),val=(a,k)=>ix(k)<0?'':String(a[ix(k)]||'').trim();
+ if(new Set(heads).size!==heads.length||!['date','account'].every(k=>ix(k)>=0)||!['debit','credit'].some(k=>ix(k)>=0))return say('CSV requires unique headers, date, account and debit or credit. Nothing imported.');
+ const amount=v=>{v=String(v||'').trim();if(!v)return 0; if(!/^[+-]?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(v))throw Error('Invalid bank amount: '+v);const n=Number(v.replace(/,/g,''));if(!Number.isFinite(n)||Math.abs(n)>999999999999)throw Error('Invalid bank amount');return n};
+ const normalized=[];try{data.forEach((a,i)=>{if(a.length!==heads.length)throw Error('Column count differs in row '+(i+2));const date=val(a,'date'),account=val(a,'account'),debit=amount(val(a,'debit')),credit=amount(val(a,'credit')),balance=amount(val(a,'balance'));
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date||!account)throw Error('Invalid date or missing account in row '+(i+2));
+ if(debit<0||credit<0||((debit>0)===(credit>0)))throw Error('Exactly one positive debit or credit required in row '+(i+2));
+ normalized.push({date,account,description:val(a,'description'),reference:val(a,'reference'),debit:debit.toFixed(2),credit:credit.toFixed(2),balance:balance.toFixed(2),matched:'No'})})}catch(err){return say('Invalid bank CSV: '+err.message+'. Nothing imported.')}
+ const hash=async v=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v))),x=>x.toString(16).padStart(2,'0')).join('');
+ const fingerprint=await hash(JSON.stringify(normalized)),legacy=await hash(txt),rows=[];let skipped=0;
+ normalized.forEach((r,i)=>{const importKey=fingerprint+':'+(i+1);if((DB.bankstatements||[]).some(x=>x.importKey===importKey||x.importKey===legacy+':'+(i+1))){skipped++;return}rows.push({...r,importKey,source:file.name})});
+ if(!rows.length)return say(skipped?'This statement was already imported. No duplicate rows were added.':'No valid bank statement rows found.');
+ if(await op('bankstatements','put',rows)===false)return false;dlg.close();tbl();await say(rows.length+' bank statement line(s) imported. Please reconcile them against your receipts and payments.');return false;
 };
-window.ekBudgetReport=function(){const d=$('#dlg');const rows=(DB.budgets||[]).map(b=>{const cc=b.costcentre||'',month=b.month||'',budget=+b.amount||0,actual=(DB.expenses||[]).filter(e=>(e.costcentre||e.site||'')==cc&&String(e.date||'').startsWith(month)).reduce((a,e)=>a+(+e.amt||0),0);return{...b,actual,variance:budget-actual}});d.innerHTML=`<form method="dialog"><h3>Budget vs actual</h3><div class="w"><table><tr><th>Month</th><th>Cost centre</th><th>Category</th><th>Budget</th><th>Actual expenses</th><th>Remaining</th></tr>${rows.map(r=>`<tr><td>${E(r.month)}</td><td>${E(r.costcentre)}</td><td>${E(r.category)}</td><td>${N(r.amount)}</td><td>${N(r.actual)}</td><td>${N(r.variance)}</td></tr>`).join('')||'<tr><td colspan="6">No budgets entered.</td></tr>'}</table></div><div class="a"><button>Close</button></div></form>`;d.showModal()};
-window.ekExportUbl=function(){const rows=(DB.invoices||[]).filter(r=>String(r.type||'').startsWith('Sales')&&r.status!='Draft');if(!rows.length)return say('No sales invoices available for export.');const no=prompt('Enter invoice number to export:\n'+rows.map(r=>r.no).join('\n'));if(!no)return;const r=rows.find(x=>String(x.no)==no.trim());if(!r)return say('Invoice not found.');
+window.ekBudgetReport=function(){const d=$('#dlg');const rows=(DB.budgets||[]).map(b=>{const cc=b.costcentre||'',month=b.month||'',budget=+b.amount||0,actual=(DB.expenses||[]).filter(e=>(e.costcentre||e.site||'')==cc&&String(e.date||'').startsWith(month)&&(!b.category||b.category==='All'||String(e.cat||'').trim().toLowerCase()===String(b.category).trim().toLowerCase())&&!e.void&&!e.cancelled&&!['Draft','Void','Cancelled','Canceled'].includes(e.status)&&e.cat!=='Staff advance').reduce((a,e)=>a+(window.EKVAT?EKVAT.costOf('expenses',e):(+e.amt||0)),0);return{...b,actual,variance:budget-actual}});d.innerHTML=`<form method="dialog"><h3>Budget vs actual</h3><div class="w"><table><tr><th>Month</th><th>Cost centre</th><th>Category</th><th>Budget</th><th>Actual expenses</th><th>Remaining</th></tr>${rows.map(r=>`<tr><td>${E(r.month)}</td><td>${E(r.costcentre)}</td><td>${E(r.category)}</td><td>${N(r.amount)}</td><td>${N(r.actual)}</td><td>${N(r.variance)}</td></tr>`).join('')||'<tr><td colspan="6">No budgets entered.</td></tr>'}</table></div><div class="a"><button>Close</button></div></form>`;d.showModal()};
+window.ekExportUbl=function(){const rows=(DB.invoices||[]).filter(r=>String(r.type||'').startsWith('Sales')&&!r.void&&!r.cancelled&&!['Draft','Cancelled','Canceled','Void'].includes(r.status));if(!rows.length)return say('No sales invoices available for export.');const no=prompt('Enter invoice number to export:\n'+rows.map(r=>r.no).join('\n'));if(!no)return;const r=rows.find(x=>String(x.no)==no.trim());if(!r)return say('Invoice not found.');
  const x=v=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;'),cur=DB.settings.cur||'AED',amt=(+r.amt||0).toFixed(2),vat=(+r.vat||0).toFixed(2),total=(+r.tot||(+amt)+(+vat)).toFixed(2),xml=`<?xml version="1.0" encoding="UTF-8"?><Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2"><cbc:CustomizationID>urn:peppol:bis:billing:3</cbc:CustomizationID><cbc:ProfileID>urn:peppol:bis:billing</cbc:ProfileID><cbc:ID>${x(r.no)}</cbc:ID><cbc:IssueDate>${x(r.date)}</cbc:IssueDate><cbc:DocumentCurrencyCode>${x(cur)}</cbc:DocumentCurrencyCode><cac:AccountingSupplierParty><cac:Party><cac:PartyName><cbc:Name>${x(DB.settings.co||'MEHRA')}</cbc:Name></cac:PartyName><cac:PartyTaxScheme><cbc:CompanyID>${x(DB.settings.trn||'')}</cbc:CompanyID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme></cac:Party></cac:AccountingSupplierParty><cac:AccountingCustomerParty><cac:Party><cac:PartyName><cbc:Name>${x(r.party)}</cbc:Name></cac:PartyName><cac:PartyTaxScheme><cbc:CompanyID>${x(r.trn||'')}</cbc:CompanyID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme></cac:Party></cac:AccountingCustomerParty><cac:TaxTotal><cbc:TaxAmount currencyID="${x(cur)}">${vat}</cbc:TaxAmount></cac:TaxTotal><cac:LegalMonetaryTotal><cbc:LineExtensionAmount currencyID="${x(cur)}">${amt}</cbc:LineExtensionAmount><cbc:TaxExclusiveAmount currencyID="${x(cur)}">${amt}</cbc:TaxExclusiveAmount><cbc:TaxInclusiveAmount currencyID="${x(cur)}">${total}</cbc:TaxInclusiveAmount><cbc:PayableAmount currencyID="${x(cur)}">${total}</cbc:PayableAmount></cac:LegalMonetaryTotal><cac:InvoiceLine><cbc:ID>1</cbc:ID><cbc:InvoicedQuantity unitCode="C62">1</cbc:InvoicedQuantity><cbc:LineExtensionAmount currencyID="${x(cur)}">${amt}</cbc:LineExtensionAmount><cac:Item><cbc:Name>${x(r.desc||'Services')}</cbc:Name></cac:Item><cac:Price><cbc:PriceAmount currencyID="${x(cur)}">${amt}</cbc:PriceAmount></cac:Price></cac:InvoiceLine></Invoice>`;
  const blob=new Blob([xml],{type:'application/xml'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=(r.no||'invoice')+'.xml';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);say('UBL XML draft exported. This is not yet an ASP submission or a UAE compliance certification.');
 };
@@ -5741,7 +5772,7 @@ function printWin(title,html,css){const w=window.open('','_blank');if(!w){say('Y
  w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>'+e(title)+'</title><style>'+(css||'')+'</style></head><body>'+html+'<script>onload=function(){setTimeout(function(){print()},300)}<\/script></body></html>');w.document.close()}
 MBP.printWin=printWin;
 const A4CSS='@page{size:A4;margin:12mm}body{font:12px/1.35 Arial,sans-serif;color:#111;margin:0}h2{margin:0 0 2px;font-size:18px}h3{margin:10px 0 3px;font-size:14px}table{border-collapse:collapse;width:100%;margin:4px 0}th,td{border:1px solid #888;padding:3px 6px;text-align:left}th{background:#eee}td.r,th.r{text-align:right}.m{color:#555}.sig{display:flex;gap:30px;margin-top:34px}.sig div{flex:1;border-top:1px solid #333;padding-top:3px;text-align:center}';
-const RCCSS='@page{size:80mm auto;margin:3mm}body{font:12px/1.3 "Courier New",monospace;width:74mm;margin:0 auto;color:#000}h2{margin:0;text-align:center;font-size:16px}.c{text-align:center}table{width:100%;border-collapse:collapse}td{padding:1px 0;vertical-align:top}td.r{text-align:right}hr{border:0;border-top:1px dashed #000;margin:5px 0}.big{font-size:15px;font-weight:bold}';
+const RCCSS='@page{size:auto;margin:3mm}body{font:12px/1.3 "Courier New",monospace;width:74mm;margin:0 auto;color:#000}h2{margin:0;text-align:center;font-size:16px}.c{text-align:center}table{width:100%;border-collapse:collapse}td{padding:1px 0;vertical-align:top}td.r{text-align:right}hr{border:0;border-top:1px dashed #000;margin:5px 0}.big{font-size:15px;font-weight:bold}';
 Object.assign(MBP,{A4CSS,RCCSS});
 const coHead=()=>{const s=DB.settings||{};return `<h2>${e(s.co||'Company')}</h2><div class="m">${e(s.addr1||s.addr||'')}${s.phone?' | '+e(s.phone):''}${s.trn?' | TRN '+e(s.trn):''}</div>`};
 MBP.coHead=coHead;
@@ -6392,7 +6423,7 @@ function extra(name){
   if(a&&lc(r.sled||defOf(r))==k)out.push({d:r.date,doc:r.no,x:(s?'Sales to ':'Purchase from ')+(r.party||'')+(r.desc?' - '+r.desc:''),dr:s?0:a,cr:s?a:0});
  });
  (DB.notes||[]).forEach(t=>{
-  const inv=(DB.invoices||[]).find(i=>i.no==t.inv);if(!inv||!live(inv))return;
+  const inv=(DB.invoices||[]).find(i=>matchesInvoice(i,t));if(!inv||!live(inv))return;
   const led=inv.mode==AW?firstLed(inv):(inv.sled||defOf(inv));if(lc(led)!=k)return;
   const a=n(t.amt);if(!a)return;
   const s=isSale(inv),cn=isCr(t),toDr=s?cn:!cn;
@@ -7153,10 +7184,10 @@ screens.hc_chk={init:()=>{},html:()=>{const F=[],I=DB.invoices||[],num=v=>Number
   if(!i.party)add('Invoice / bill',i.no,'No customer or supplier');if(!i.date)add('Invoice / bill',i.no,'No date');else if(i.date>td())add('Invoice / bill',i.no,'Date is in the future');
   if(i.tot&&Math.abs(num(i.amt)+num(i.vat)-num(i.tot))>0.01)add('Invoice / bill',i.no,'Amount plus VAT does not equal the total');
   if(num(i.vat)&&Math.abs(num(i.vat)-num(i.amt)*num(DB.settings.vat||5)/100)>0.05)add('Invoice / bill',i.no,'VAT is not at the standard rate: confirm it (mixed or zero-rated lines can cause this)');
-  const paid=R(sale(i)?'receipts':'payments').filter(r=>r.inv==i.no&&(sale(i)||r.party==i.party)).reduce((a,r)=>a+num(r.amt),0),due=(num(i.tot)||num(i.amt)+num(i.vat))+R('notes').filter(x=>x.inv==i.no).reduce((a,x)=>a+nTot(x),0);
+  const paid=R(sale(i)?'receipts':'payments').filter(r=>matchesInvoice(i,r)&&(sale(i)||r.party==i.party)).reduce((a,r)=>a+num(r.amt),0),due=(num(i.tot)||num(i.amt)+num(i.vat))+R('notes').filter(x=>matchesInvoice(i,x)).reduce((a,x)=>a+nTot(x),0);
   if(paid>due+0.01)add('Invoice / bill',i.no,'Paid more than the amount due by '+N(paid-due))});
  for(const [k,w] of [['receipts','Receipt'],['payments','Payment']])R(k).forEach(r=>{if(!(num(r.amt)>0)&&!String(r.ref||'').startsWith('Restaurant'))add(w,r.no,'Amount is zero or negative');if(r.inv&&!I.some(i=>i.no==r.inv))add(w,r.no,'Refers to invoice '+r.inv+', which does not exist');else if(!r.inv&&!r.acct&&!r.posid)add(w,r.no,'Not matched to any invoice or account')});
- R('notes').forEach(x=>{if(!I.some(i=>i.no==x.inv))add('Credit / debit note',x.no,'Not linked to an existing invoice or bill')});
+ R('notes').forEach(x=>{if(!I.some(i=>matchesInvoice(i,x)))add('Credit / debit note',x.no,'Not linked to an existing invoice or bill')});
  const okT=t=>/^\d{15}$/.test(String(t||'').replace(/\s/g,''));
  if(!okT(DB.settings.trn))add('Company settings','TRN','Your 15-digit TRN is missing or wrong (ignore if not VAT registered)');
  I.forEach(i=>{const who=R(sale(i)?'clients':'suppliers').find(x=>x.name==i.party),t=who&&who.trn;
@@ -7243,16 +7274,16 @@ function ekPayBar(){
 function ekPayPlan(col,r,paid){
  const n={...r};
  if(col=='invoices'){
-  const vs=(isS(r)?DB.receipts||[]:DB.payments||[]).filter(x=>x.inv==r.no),got=vs.reduce((a,x)=>a+S(x.amt),0),tot=invTotal(r),w=isS(r)?'receipt':'payment';
+  const vs=(isS(r)?DB.receipts||[]:DB.payments||[]).filter(x=>matchesInvoice(r,x)),got=vs.reduce((a,x)=>a+S(x.amt),0),tot=invTotal(r),w=isS(r)?'receipt':'payment';
   if(paid){
-   if(vs.length&&got<tot-0.01)return{why:r.no+': '+w+' vouchers total '+N(got)+' of '+N(tot)+'. Enter a '+w+' for the balance first.'};
+   if(got<tot-0.01)return{why:r.no+': '+w+' vouchers total '+N(got)+' of '+N(tot)+'. Enter a '+w+' for the balance first.'};
    n.status='Paid';n.pd=r.pd||today();
   }else{
    if(got>=tot-0.01&&vs.length)return{why:r.no+': fully covered by '+w+' vouchers. Delete or change the voucher first.'};
    if((DB.cheques||[]).some(c=>c.status=='Cleared'&&!c.vchId&&billKey(c.ref)==billKey(r.no)))return{why:r.no+': has a cleared cheque. Change the cheque first.'};
    n.status=got>0.005?'Partially paid':'Unpaid';n.pd='';
   }
- }else n[EKPAY[col]]=paid?'Paid':'Pending';
+ }else{n[EKPAY[col]]=paid?'Paid':'Pending';if(col==='payroll'){if(paid)n.pd=r.pd||today();else n.pd=''}}
  const g=dateGuard(col,n,r);
  return g?{why:g}:{rec:n};
 }
@@ -7927,12 +7958,31 @@ const cents=x=>Math.round((Number(x)||0)*100), dollars=x=>x/100, date=x=>/^\d{4}
 const add=(arr,field)=>arr.reduce((n,x)=>n+x[field],0);
 const till=(d,t)=>!d||d<=t,within=(d,f,t)=>!!d&&d>=f&&d<=t;
 const prev=d=>new Date(new Date(d+'T00:00:00Z').getTime()-86400000).toISOString().slice(0,10);
+function stockLedger(D,t='9999-12-31',warn=()=>{}){
+ const items=list(D,'inventory').filter(r=>r.kind!=='Service'),map=new Map(),events=[],costs=new Map();
+ for(const r of items){const q=Number(r.qty)||0,c=Number(r.openingCost??r.cost)||0;if(q&&r.openingCost==null&&list(D,'stockmoves').some(m=>key(m.item)===key(r.item)))warn('Opening unit cost for legacy stock '+r.item+' was not snapshotted; confirm historical opening value.');map.set(key(r.item),{item:r.item,q,v:cents(q*c),open:cents(q*c),fallback:Number(r.cost)||0})}
+ const order=list(D,'stockmoves').map((m,i)=>({m,i})).filter(x=>date(x.m.date)&&x.m.date<=t).sort((a,b)=>a.m.date.localeCompare(b.m.date)||(Number(a.m.stockSeq)||a.i+1)-(Number(b.m.stockSeq)||b.i+1));
+ const invById=new Map(list(D,'invoices').map(r=>[String(r._id),r]));
+ for(const {m} of order){const r=map.get(key(m.item));if(!r){warn('Stock movement without matching goods item: '+txt(m.item));continue}const q=Number(m.qty)||0;if(!q)continue;
+  if(/^Transfer (in|out)$/i.test(m.type||''))continue;
+  let v=0;
+  if(q<0){v=r.q>0?-Math.round(r.v*Math.min(-q,r.q)/r.q):0;if(-q>r.q+0.000001){warn('Historical negative stock for '+m.item+' at '+m.date+'; review missing receipt.');v-=cents(Math.max(0,-q-Math.max(0,r.q))*r.fallback)}costs.set(String(m._id),-v)}
+  else if(m.returnOfMove&&costs.has(String(m.returnOfMove)))v=costs.get(String(m.returnOfMove));
+  else if(m.valueCents!==undefined&&m.valueCents!==null&&m.valueCents!==''&&Number.isFinite(Number(m.valueCents)))v=Math.round(Number(m.valueCents));
+  else if(m.unitCost!==undefined&&m.unitCost!==null&&m.unitCost!==''&&Number.isFinite(Number(m.unitCost)))v=cents(q*Number(m.unitCost));
+  else {const i=invById.get(String(m.invId));let rows=[];try{rows=(typeof i?.lines==='string'?JSON.parse(i.lines):i?.lines)?.rows||[]}catch{}const matching=rows.filter(l=>key(l.desc)===key(m.item)&&String(l.bt||'')===String(m.batch||''));const qty=matching.reduce((a,l)=>a+Number(l.qty||0),0),value=matching.reduce((a,l)=>a+Number(l.tot??Number(l.qty)*Number(l.unit)),0);if(qty>0&&Number.isFinite(value))v=cents(q*value/qty);else {v=r.q>0?Math.round(r.v*q/r.q):cents(q*r.fallback);warn('Legacy movement '+(m.ref||m._id)+' has no recorded inbound cost; estimated at weighted average or configured cost.');}}
+  r.q=Math.round((r.q+q)*1e6)/1e6;r.v+=v;if(Math.abs(r.q)<1e-6&&Math.abs(r.v)<=1)r.v=0;events.push({m,v});
+ }
+ return {items:[...map.values()],events}
+}
 function build(D,vatApi={}){
  const acc=new Map(),entries=[],opening=[],alerts=[],ss=D.settings||{};
  const warn=s=>{if(!alerts.includes(s))alerts.push(s)};
  const findLedger=n=>list(D,'ledgers').find(l=>key(l.name)===key(n));
  const accFor=(n,g='Unclassified')=>{n=txt(n)||'Unspecified account';let k=key(n);const old=acc.get(k);if(old){if(old.g==='Unclassified'&&g!=='Unclassified')old.g=g;else if(g!=='Unclassified'&&old.g!==g)warn('Account "'+n+'" has conflicting classifications; using '+old.g+'.');return old}const rec={k,n,g:G.includes(g)?g:'Unclassified'};acc.set(k,rec);return rec};
- const party=(n,g)=>{n=txt(n)||'Unnamed party';const master=findLedger(n);return accFor(n,master?master.grp:list(D,'clients').some(x=>key(x.name)===key(n))?'Sundry Debtors':list(D,'suppliers').some(x=>key(x.name)===key(n))?'Sundry Creditors':g)};
+ const roleSet=new Map();const role=(n,rc)=>{const k=key(n);if(!k)return;roleSet.set(k,(roleSet.get(k)||0)|(rc?1:2))};
+ for(const r of list(D,'clients'))role(r.name,true);for(const r of list(D,'suppliers'))role(r.name,false);for(const r of list(D,'invoices'))role(r.party,sale(r));
+ const party=(n,g)=>{n=txt(n)||'Unnamed party';const master=findLedger(n);if(roleSet.get(key(n))===3&&['Sundry Debtors','Sundry Creditors'].includes(g)){if(master&&Number(master.ob))warn('Dual-role party '+n+' has an unsplit opening ledger; reconcile its receivable and payable opening balances.');return accFor(n+(g==='Sundry Debtors'?' (receivable)':' (payable)'),g)}return accFor(n,master?master.grp:list(D,'clients').some(x=>key(x.name)===key(n))?'Sundry Debtors':list(D,'suppliers').some(x=>key(x.name)===key(n))?'Sundry Creditors':g)};
  const cashMaster=list(D,'ledgers').find(l=>l.grp==='Cash-in-hand'&&/^(cash|cash a\/c|cash-in-hand|cash in hand)$/i.test(txt(l.name)));
  const cash=accFor(cashMaster?cashMaster.name:'Cash','Cash-in-hand');
  const actual=(n,kind)=>{const k=key(n);if(!k||['cash','cash a/c','cash-in-hand','cash in hand'].includes(k))return cash;const a=findLedger(n);if(a)return accFor(a.name,a.grp);if(acc.has(k))return acc.get(k);if(list(D,'clients').some(x=>key(x.name)===k))return party(n,'Sundry Debtors');if(list(D,'suppliers').some(x=>key(x.name)===k))return party(n,'Sundry Creditors');if(kind)return accFor(n,kind);warn('Journal or voucher account "'+n+'" is not classified. Create or correct its ledger.');return accFor(n)};
@@ -7950,18 +8000,17 @@ function build(D,vatApi={}){
  if(cents(ss.openCash)&&cashMaster&&cents(cashMaster.ob))warn('Cash has both a settings opening and ledger opening. Confirm these are not duplicates.');
  if(cents(ss.capital)&&list(D,'ledgers').some(r=>r.grp==='Capital Account'&&cents(r.ob)))warn('Capital is configured both in Settings and in ledgers. Check for duplicate opening amounts.');
  const stock=accFor('Inventory valuation','Stock-in-hand'),variation=income('Inventory change / consumption','Direct Expenses');
- const items=list(D,'inventory').filter(r=>r.kind!=='Service'),itemMap=new Map(items.map(r=>[key(r.item),r]));
- const openStock=items.reduce((n,r)=>n+cents((Number(r.qty)||0)*(Number(r.cost)||0)),0);ob(stock,openStock);
+ const items=list(D,'inventory').filter(r=>r.kind!=='Service'),stockRun=stockLedger(D,'9999-12-31',warn);
+ const openStock=stockRun.items.reduce((n,r)=>n+r.open,0);ob(stock,openStock);
  if(items.length&&list(D,'ledgers').some(r=>r.grp==='Stock-in-hand'&&cents(r.ob)))warn('Stock has both item opening values and stock ledger openings. Confirm these are not duplicates.');
- if(items.some(r=>Number(r.qty)&&!(Number(r.cost)>0)))warn('Some stock has no positive unit cost; valuation and margin may be understated.');
- if(list(D,'ph_meds').length)warn('Pharmacy batch stock has no dated cost history. It is not included in financial inventory automatically; reconcile its value via accounting ledgers.');
- for(const m of list(D,'stockmoves')){
-  const it=itemMap.get(key(m.item));if(!it){warn('Stock movement without matching goods item: '+txt(m.item));continue}
-  const v=cents(Number(m.qty)*Number(it.cost));if(v)put(m.date,m.ref||m._id,'Inventory movement',[[stock,v],[variation,-v]],{item:it.item});
- }
+ if(items.some(r=>Number(r.qty)&&!(Number(r.openingCost??r.cost)>0)))warn('Some opening stock has no positive unit cost.');
+ if(list(D,'ph_meds').length)warn('Pharmacy batch stock has no dated cost history. Reconcile its value using accounting ledgers.');
+ const grni=accFor('Goods received not invoiced','Other Current Liabilities'),received=new Map();
+ for(const {m,v} of stockRun.events)if(v){if(m.vchCol==='receiptnotes'){const k=String(m.vchId);received.set(k,(received.get(k)||0)+v);put(m.date,m.ref||m._id,'Goods receipt accrual',[[stock,v],[grni,-v]],{item:m.item});}else put(m.date,m.ref||m._id,'Inventory movement',[[stock,v],[variation,-v]],{item:m.item});if(['materialin','materialout'].includes(m.vchCol))warn('Material in/out may be consignment or job-work stock. Review ownership and accounting valuation before closing.');if(m.vchCol==='stockjournals'&&m.type==='Produced')warn('Produced stock uses the saved estimated unit cost; reconcile manufacturing cost allocations.');}
  const live=r=>!['Draft','Void','Cancelled','Canceled'].includes(r.status)&&!r.cancelled;
  const inv=list(D,'invoices').filter(live), notes=list(D,'notes').filter(live);
- const match=(no,p,s)=>{const m=inv.filter(i=>key(i.no)===key(no)&&(s===undefined||sale(i)===s));return m.find(i=>key(i.party)===key(p))||(m.length===1?m[0]:null)};
+ const byNo=new Map();for(const i of inv){const k=key(i.no);if(!byNo.has(k))byNo.set(k,[]);byNo.get(k).push(i)}
+ const match=(no,p,s)=>{const m=(byNo.get(key(no))||[]).filter(i=>(s===undefined||sale(i)===s)&&(!key(p)||key(i.party)===key(p)));return m.length===1?m[0]:null};
  const vat=(col,r)=>{let a;try{a=vatApi.post?.(col,r)}catch(e){warn('VAT calculation could not be read for '+(r.no||r._id));}return (a?.p||[]).map(x=>[accFor(vatApi.L?.[x.k]||('VAT '+x.k),'Duties & Taxes'),cents(x.dr)-cents(x.cr)])};
  const iv=r=>cents(vatApi.vi?vatApi.vi(r):r.vatx==='No'?0:r.vat??(Number(r.amt)*Number(ss.vat)/100));
  const nv=r=>cents(vatApi.vn?vatApi.vn(r):r.vatx==='No'?0:r.vat??(Number(r.amt)*Number(ss.vat)/100));
@@ -7969,6 +8018,7 @@ function build(D,vatApi={}){
  const vatBalance=p=>p.reduce((a,x)=>a+x[1],0);
  const vatFallback=(p,sg,v)=>(p.length||vatApi.post)?p:v?[[accFor(sg>0?(vatApi.L?.out||'Output VAT'):(vatApi.L?.inp||'Input VAT'),'Duties & Taxes'),-sg*v]]:[];
  const invParty=r=>party(r.party,sale(r)?'Sundry Debtors':'Sundry Creditors');
+ const notesByInv=new Map();for(const n of notes){const i=match(n.inv,n.party);if(i){if(!notesByInv.has(i))notesByInv.set(i,[]);notesByInv.get(i).push(n)}}
  const alloc=(r,v,inv0)=>{if(inv0){let X=[];try{X=JSON.parse(r.xexp||'[]')}catch(e){}if(X.length){let rest=v,net=cents(r.amt);const out=X.map(c=>{const x=Math.round(v*cents(c.a)/(cents(r.amt)||1));rest-=x;net-=cents(c.a);return[income(c.n,sale(r)?'Direct Incomes':'Direct Expenses'),x]});return net?alloc({...r,amt:net/100},rest).concat(out):out}}const g=sale(r)?'Sales Accounts':'Purchase Accounts',def=sale(r)?'Sales A/c':'Purchase A/c';let lines=[];
   if(r.mode==='Accounting-wise')try{lines=(vatApi.lines?vatApi.lines(r):JSON.parse(r.lines||'{}').rows||[]).map(l=>({n:txt(l.desc),v:cents(l.amt??l.tot??Number(l.unit)*Number(l.qty??1))})).filter(l=>l.n&&l.v>0)}catch(e){}
   if(!lines.length)return [[income(r.sled||def,g),v]];
@@ -7978,15 +8028,16 @@ function build(D,vatApi={}){
  for(const r of inv){
   const s=sale(r)?1:-1,gross=cents(r.amt)+iv(r),p=vatFallback(vat('invoices',r),s,iv(r));
   put(r.date,r.no,'Invoice',[[invParty(r),s*gross],...p,...alloc(r,-s*gross-vatBalance(p),true)],{sale:s>0,party:r.party,ref:r.no,net:cents(r.amt),tax:iv(r)});
+  if(s<0&&r.dnref){const note=list(D,'receiptnotes').find(n=>key(n.no)===key(r.dnref)&&key(n.party)===key(r.party)),v=note?received.get(String(note._id)):0;if(v){put(r.date,r.no,'Clear goods receipt accrual',[[grni,v],...alloc(r,-v,true)]);if(v!==cents(r.amt))warn('Receipt note '+r.dnref+' value differs from supplier bill '+r.no+'; review inventory cost variance.');}}
  }
  for(const r of notes){
   const i=match(r.inv,r.party);if(!i){warn('Unlinked credit/debit note '+r.no+' excluded; link it to the original invoice.');continue}
   const s=sale(i)?1:-1,z=netSign(r),gross=z*(cents(r.amt)+nv(r)),p=vatFallback(vat('notes',r),s,z*nv(r));
   put(r.date,r.no,'Note',[[invParty(i),s*gross],...p,...alloc(i,-s*gross-vatBalance(p))],{sale:s>0,party:i.party,ref:i.no,net:z*cents(r.amt),tax:z*nv(r)});
  }
- const chequeFor=(col,r)=>list(D,'cheques').filter(c=>c.vchId&&c.vchId===r._id);
+ const chequeFor=(col,r)=>list(D,'cheques').filter(c=>c.vchId&&String(c.vchId)===String(r._id)&&(/^Issued/i.test(c.type||'')===(col==='payments')));
  function clearedVoucher(col,r){
-  const ch=chequeFor(col,r);if(r.pay==='Cheque'||ch.length){const c=ch.find(c=>c.status==='Cleared');if(!c)return null;return {...r,amt:Number(r.amt)||Number(r.bamt)||Number(c.amt)||0,date:[r.odate||r.date,c.date].sort().pop(),acct:r.acct||c.bank}}
+  const ch=chequeFor(col,r);if(r.pay==='Cheque'||ch.length){const c=ch.find(c=>c.status==='Cleared');if(!c)return null;return {...r,amt:Number(r.amt)||Number(r.bamt)||Number(c.amt)||0,date:[r.odate||r.date,c.clearedDate||c.date].sort().pop(),acct:r.acct||c.bank,void:false,bdate:c.clearedDate||c.date,chequeId:c._id}}
   if(r.void)return null;return r
  }
  const applied=new Map(),history=new Map();
@@ -7997,10 +8048,10 @@ function build(D,vatApi={}){
   if(!amt)return;
   const v=kind==='Voucher'?vat(rc?'receipts':'payments',r):[];
   const residual=-sg*amt-vatBalance(v);
-  put(r.date,r.no,rc?'Receipt':'Payment',[[money(r),sg*amt],[p,residual],...v],{payment:kind,party:r.party,ref:i?.no||r.inv||''});
+  put(r.date,r.no,rc?'Receipt':'Payment',[[money(r),sg*amt],[p,residual],...v],{payment:kind,party:r.party,ref:i?.no||r.inv||'',sourceCol:r.sourceCol||(rc?'receipts':'payments'),sourceId:r.sourceId||r._id,bankDate:r.bdate||''});
   record(i,refund?-amt:amt,r.date);
  }
- for(const col of ['receipts','payments'])for(const r of list(D,col)){if(!live(r))continue;const v=clearedVoucher(col,r);if(v)payment(v,col==='receipts')}
+ for(const col of ['receipts','payments'])for(const r of list(D,col)){if(!live(r))continue;const v=clearedVoucher(col,r);if(v)payment({...v,sourceCol:col,sourceId:r._id},col==='receipts')}
  // A directly linked cleared cheque not represented by a voucher is included once.
  for(const c of list(D,'cheques')){
   if(c.status!=='Cleared'||c.vchId||c.expId)continue;
@@ -8008,54 +8059,52 @@ function build(D,vatApi={}){
   if(!i){warn('Cleared cheque '+(c.no||c._id)+' has no matching invoice or voucher. Review and record it.');continue}
   const dup=list(D,rc?'receipts':'payments').some(r=>key(r.inv)===key(i.no)&&key(r.party)===key(i.party)&&r.pay==='Cheque'&&cents(r.amt||r.bamt)===cents(c.amt));
   if(dup){warn('Possible duplicate directly linked cheque '+(c.no||c._id)+'; not counted again.');continue}
-  payment({no:c.no||'Cleared cheque',date:c.date,party:i.party,inv:i.no,amt:c.amt,pay:'Cheque',acct:c.bank},rc,'Cleared cheque');
+  payment({no:c.no||'Cleared cheque',date:c.clearedDate||c.date,party:i.party,inv:i.no,amt:c.amt,pay:'Cheque',acct:c.bank,sourceCol:'cheques',sourceId:c._id,bdate:c.clearedDate||c.date},rc,'Cleared cheque');
  }
- // Legacy status-only payments: explicit voucher always takes priority, even if in later period.
- for(const r of inv){
-  if(r.status!=='Paid')continue;const pd=date(r.pd)||date(r.date),n=notes.filter(n=>match(n.inv,n.party)===r&&date(n.date)<=pd).reduce((a,n)=>a+netSign(n)*(cents(n.amt)+nv(n)),0);
-  const due=cents(r.amt)+iv(r)+n,rem=due-(history.get(r)||[]).reduce((s,h)=>s+Math.max(0,h.v),0);
-  if(rem>0){const vc=list(D,sale(r)?'receipts':'payments').some(x=>key(x.inv)===key(r.no)&&key(x.party)===key(r.party)),cc=list(D,'cheques').some(x=>key(x.ref)===key(r.no)&&key(x.payee)===key(r.party));if(vc||cc){warn('Invoice '+r.no+' is marked Paid but its recorded settled vouchers do not cover the amount. The uncovered balance remains open; review the voucher or status.');continue}warn('Legacy paid invoice '+r.no+' has no payment voucher; '+(rem/100).toFixed(2)+' inferred on '+pd+'. Enter/verify the payment voucher.');payment({no:r.no+' (legacy paid)',date:pd,party:r.party,inv:r.no,amt:dollars(rem),pay:r.pay||'Cash',acct:r.acct},sale(r),'Legacy status')}
- }
+ // Invoice status is not a cash posting. Report unpaid amounts until actual settlement vouchers exist.
+ for(const r of inv)if(r.status==='Paid'){const pd=date(r.pd)||date(r.date),n=(notesByInv.get(r)||[]).filter(n=>date(n.date)<=pd).reduce((a,n)=>a+netSign(n)*(cents(n.amt)+nv(n)),0),due=cents(r.amt)+iv(r)+n,rem=due-(history.get(r)||[]).reduce((s,h)=>s+h.v,0);if(rem>0.5)warn('Invoice '+r.no+' is marked Paid but has '+dollars(rem).toFixed(2)+' without a settled voucher. Enter or reconcile the missing payment; no cash was invented.')}
  for(const r of list(D,'expenses')){
-  if(!live(r))continue;const v=cents(r.amt),p=vat('expenses',r),a=r.cat==='Staff advance'?accFor('Staff advances','Loans & Advances (Asset)'):income('Expense: '+(r.cat||'Uncategorized'),'Indirect Expenses');
+  if(!live(r))continue;const v=cents(r.amt),p=r.cat==='Staff advance'?[]:vat('expenses',r),a=r.cat==='Staff advance'?accFor('Staff advances','Loans & Advances (Asset)'):income('Expense: '+(r.cat||'Uncategorized'),'Indirect Expenses');
   const payable=party(r.party||'Expenses payable','Sundry Creditors');
-  const ch=list(D,'cheques').find(c=>c.expId===r._id&&c.status==='Cleared'),paid=r.pay==='Cheque'?!!ch:r.pay!=='Pending';
+  const ch=list(D,'cheques').find(c=>String(c.expId)===String(r._id)&&c.status==='Cleared'),paid=r.pay==='Cheque'?!!ch:r.pay!=='Pending';
   if(r.cat==='Staff advance'&&!paid){warn('Pending staff advance '+(r.tinv||r._id)+' is not yet paid; excluded from advances outstanding.');continue}
-  put(r.date,r.tinv||r._id,'Expense',[[a,v-vatBalance(p)],[payable,-v],...p]);
-  if(paid)put(ch?.date||r.date,r.tinv||r._id,'Expense payment',[[payable,v],[money({...r,acct:r.acct||ch?.bank}),-v]]);
+  put(r.cat==='Staff advance'&&ch?(ch.clearedDate||ch.date):r.date,r.tinv||r._id,'Expense',[[a,v-vatBalance(p)],[payable,-v],...p]);
+  if(paid)put(ch?.clearedDate||ch?.date||r.pd||r.date,r.tinv||r._id,'Expense payment',[[payable,v],[money({...r,acct:r.acct||ch?.bank}),-v]],{sourceCol:'expenses',sourceId:r._id,bankDate:ch?.clearedDate||ch?.date||r.bdate||''});
  }
  for(const r of list(D,'maintenance')){
   if(!live(r))continue;const v=cents(r.cost),p=vat('maintenance',r);
-  put(r.date,r._id,'Maintenance',[[income('Maintenance','Indirect Expenses'),v-vatBalance(p)],[money(r),-v],...p])
+  put(r.date,r._id,'Maintenance',[[income('Maintenance','Indirect Expenses'),v-vatBalance(p)],[money(r),-v],...p],{sourceCol:'maintenance',sourceId:r._id,bankDate:r.bdate||''})
  }
  for(const r of list(D,'payroll')){
-  if(!live(r))continue;const d=date(r.month+'-01');const days=new Date(Number(String(r.month).slice(0,4)),Number(String(r.month).slice(5,7)),0).getDate(),gross=cents(Number(r.basic||0)/days*(r.days===''||r.days==null?days:Number(r.days))+Number(r.allow||0)+Number(r.ot||0)),ded=cents(r.ded),adv=cents(r.advr),net=gross-ded;
+  if(!live(r))continue;const d=date(r.month+'-01');const days=Number(r.salaryDivisor)||(Number(ss.div)>0?Number(ss.div):new Date(Number(String(r.month).slice(0,4)),Number(String(r.month).slice(5,7)),0).getDate()),gross=cents(Number(r.basic||0)/days*(r.days===''||r.days==null?days:Number(r.days))+Number(r.allow||0)+Number(r.ot||0)),ded=cents(r.ded),adv=cents(r.advr),net=gross-ded;
   const p=accFor('Salary payable','Other Current Liabilities');put(d,r.emp,'Payroll accrual',[[income('Staff cost','Direct Expenses'),gross-ded+adv],[p,-net],[accFor('Staff advances','Loans & Advances (Asset)'),-adv]]);
-  if(r.paid==='Paid'){const pd=date(r.pd||r.payDate||r.paidDate)||d;if(!r.pd&&!r.payDate&&!r.paidDate)warn('Paid payroll without payment date uses the payroll month start. Confirm cash-flow timing.');put(pd,r.emp,'Salary payment',[[p,net],[money(r),-net]])}
+  if(r.paid==='Paid'){const pd=date(r.pd||r.payDate||r.paidDate)||d;if(!r.pd&&!r.payDate&&!r.paidDate)warn('Paid payroll without payment date uses the payroll month start. Confirm cash-flow timing.');put(pd,r.emp,'Salary payment',[[p,net],[money(r),-net]],{sourceCol:'payroll',sourceId:r._id,bankDate:r.bdate||''})}
  }
  for(const r of list(D,'journal')){
-  if(!live(r))continue;const dr=actual(r.dr),cr=actual(r.cr),v=cents(r.amt);put(r.date,r.no,'Journal',[[dr,v],[cr,-v]],{note:r.note||r.desc||''})
+  if(!live(r))continue;const dr=actual(r.dr),cr=actual(r.cr),v=cents(r.amt);put(r.date,r.no,'Journal',[[dr,v],[cr,-v]],{note:r.note||r.desc||'',sourceCol:'journal',sourceId:r._id,bankDate:r.bdate||''})
  }
  entries.sort((a,b)=>a.d.localeCompare(b.d)||String(a.doc).localeCompare(String(b.doc)));
+ const advKey=key('Staff advances');if(opening.filter(x=>x.a===advKey).reduce((a,x)=>a+x.v,0)+entries.reduce((n,e)=>n+e.p.filter(x=>x.a===advKey).reduce((a,x)=>a+x.v,0),0)<0)warn('Staff advance recovery exceeds recorded advance balances; reconcile employee opening advances and deductions.');
  function balances(t,f){
   const m=new Map();acc.forEach(a=>m.set(a.k,{...a,v:0,dr:0,cr:0}));
-  const inc=(k,v)=>{const a=m.get(k);a.v+=v;if(v>0)a.dr+=v;else a.cr-=v};
+  const inc=(k,v)=>{const a=m.get(k);a.v+=v;if(v>0)a.dr+=v;else a.cr-=v;if(![a.v,a.dr,a.cr].every(Number.isSafeInteger))throw Error('Report amount exceeds exact integer-cent capacity; use a narrower report or review oversized entries')};
   if(!f)opening.forEach(x=>inc(x.a,x.v));entries.filter(e=>till(e.d,t)&&(!f||within(e.d,f,t))).forEach(e=>e.p.forEach(x=>inc(x.a,x.v)));
   return [...m.values()]
  }
  function profit(f,t){const b=balances(t,f),inc=-b.filter(a=>I.includes(a.g)).reduce((s,a)=>s+a.v,0),exp=b.filter(a=>X.includes(a.g)).reduce((s,a)=>s+a.v,0);return {inc,exp,net:inc-exp,rows:b.filter(a=>I.concat(X).includes(a.g)&&a.v)}}
  function trial(t){const b=balances(t),dr=b.reduce((s,a)=>s+Math.max(a.v,0),0),cr=b.reduce((s,a)=>s+Math.max(-a.v,0),0);return {rows:b.filter(a=>a.v),dr,cr,difference:dr-cr,openingDifference:add(opening,'v')}}
- function balance(t){const b=balances(t),assets=b.filter(x=>A.includes(x.g)),liab=b.filter(x=>L.includes(x.g)),equity=b.filter(x=>x.g==='Capital Account'),unclassified=b.filter(x=>x.g==='Unclassified'&&x.v),retained=-b.filter(x=>I.concat(X).includes(x.g)).reduce((n,x)=>n+x.v,0);
+ function balance(t){const b=balances(t).map(x=>x.g==='Sundry Debtors'&&x.v<0?{...x,g:'Other Current Liabilities',n:x.n+' (customer credit / advance)'}:x.g==='Sundry Creditors'&&x.v>0?{...x,g:'Loans & Advances (Asset)',n:x.n+' (supplier advance)'}:x.g==='Bank Accounts'&&x.v<0?{...x,g:'Loans (Liability)',n:x.n+' (bank overdraft)'}:x),assets=b.filter(x=>A.includes(x.g)),liab=b.filter(x=>L.includes(x.g)),equity=b.filter(x=>x.g==='Capital Account'),unclassified=b.filter(x=>x.g==='Unclassified'&&x.v),retained=-b.filter(x=>I.concat(X).includes(x.g)).reduce((n,x)=>n+x.v,0);
   const a=add(assets,'v'),l=-add(liab,'v'),e=-add(equity,'v')+retained;return{assets,liab,equity,unclassified,retained,a,l,e,difference:a-l-e,openingDifference:add(opening,'v')}}
  function flow(f,t){const b=balances(prev(f)).filter(isMoney),open=add(b,'v'),rows=[];for(const e of entries.filter(x=>within(x.d,f,t))){const v=e.p.filter(p=>isMoney(acc.get(p.a))).reduce((n,p)=>n+p.v,0);if(v)rows.push({...e,v})}const movement=add(rows,'v'),close=add(balances(t).filter(isMoney),'v');return{open,close,movement,rows,difference:close-open-movement}}
- function aging(t,rc){const out=[];for(const r of inv.filter(x=>sale(x)===rc&&date(x.date)&&x.date<=t)){const n=notes.filter(x=>match(x.inv,x.party)===r&&date(x.date)&&x.date<=t).reduce((a,x)=>a+netSign(x)*(cents(x.amt)+nv(x)),0),p=(history.get(r)||[]).filter(h=>h.d<=t).reduce((a,h)=>a+h.v,0),v=cents(r.amt)+iv(r)+n-p;
+ function aging(t,rc){const out=[];for(const r of inv.filter(x=>sale(x)===rc&&date(x.date)&&x.date<=t)){const n=(notesByInv.get(r)||[]).filter(x=>date(x.date)&&x.date<=t).reduce((a,x)=>a+netSign(x)*(cents(x.amt)+nv(x)),0),p=(history.get(r)||[]).filter(h=>h.d<=t).reduce((a,h)=>a+h.v,0),v=cents(r.amt)+iv(r)+n-p;
    if(v){const d=Math.floor((new Date(t)-new Date(date(r.due)||r.date))/864e5),bucket=d<=0?0:d<=30?1:d<=60?2:d<=90?3:4;out.push({party:r.party,no:r.no,due:r.due||r.date,v,bucket})}}
   return out
  }
  function register(f,t,rc){return entries.filter(e=>within(e.d,f,t)&&['Invoice','Note'].includes(e.kind)&&e.sale===rc).map(e=>({date:e.d,no:e.doc,type:e.kind,party:e.party,ref:e.ref,net:e.net,vat:e.tax,total:e.net+e.tax}))}
- return {accounts:[...acc.values()],entries,opening,alerts,balances,profit,trial,balance,flow,aging,register}
+ function bankRows(name){const k=key(name);return entries.flatMap(e=>{const v=e.p.filter(p=>p.a===k).reduce((n,p)=>n+p.v,0);return v?[{col:e.sourceCol||'',id:e.sourceId||'',d:e.d,ty:e.kind,no:e.doc,p:e.party||e.note||'',dep:dollars(Math.max(0,v)),wd:dollars(Math.max(0,-v)),bd:e.bankDate||''}]:[]})}
+ return {accounts:[...acc.values()],entries,opening,alerts,balances,profit,trial,balance,flow,aging,register,bankRows}
 }
-window.MehraReportEngine={build,prev,dollars,cents};
+window.MehraReportEngine={build,prev,dollars,cents,stockValue:(d,n,t)=>dollars(stockLedger(d,t).items.find(x=>key(x.item)===key(n))?.v||0)};
 })();
 </script>
 <script id="mehra-report-ui">
@@ -8084,19 +8133,19 @@ function pl(){return safe(()=>{let h=header('Profit & loss');if(invalid())return
  h+='<h3>Income</h3>'+table(['Account','Amount'],[...inc.map(x=>pair(x.n,-x.v)),pair('Total income',p.inc)])+'<h3>Costs and expenses</h3>'+table(['Account','Amount'],[...exp.map(x=>pair(x.n,x.v)),pair('Total costs and expenses',p.exp),pair('Net profit / (loss)',p.net)]);
  h+='<h3>Revenue by customer (net of notes)</h3>'+table(['Customer','Net sales excl. VAT'],[...group(reg,r=>r.party,r=>r.net),pair('Net sales',sum(reg,'net'))]);
  h+='<h3>Customer receivables ageing</h3>'+aging(m,RP.t,true)+'<h3>Supplier payables ageing</h3>'+aging(m,RP.t,false)+info('Ageing includes linked invoices, notes and settlements through the as-at date. Unallocated vouchers and opening party balances remain in the party ledger; reconcile them separately.');
- h+=info('Inventory is valued using the configured item cost and dated stock movements. Purchases and inventory changes are both included; changing master costs changes historical estimates. Pharmacy batches require separate reconciliation.')+audit(m,RP.t);return h+end()})}
+ h+=info('Inventory uses dated moving weighted-average costs. Legacy movements without historical costs are flagged for reconciliation. Pharmacy batches require separate cost reconciliation.')+audit(m,RP.t);return h+end()})}
 function tb(){return safe(()=>{let h=header('Trial balance',true);const m=model(),q=m.trial(RP.t),r=q.rows.sort((a,b)=>a.g.localeCompare(b.g)||a.n.localeCompare(b.n));h+=table(['Account','Group','Debit','Credit'],[...r.map(x=>[x.n,x.g,v(Math.max(x.v,0)),v(Math.max(-x.v,0))]),['Grand total','',v(q.dr),v(q.cr)],['Difference (debit less credit)','',v(q.difference),v(0)]]);return h+audit(m,RP.t)+end()})}
 function bs(){return safe(()=>{let h=header('Balance sheet',true);const m=model(),b=m.balance(RP.t);h+='<div class="mr-kpis"><div>Total assets<strong>'+fmt(b.a)+'</strong></div><div>Liabilities<strong>'+fmt(b.l)+'</strong></div><div>Equity<strong>'+fmt(b.e)+'</strong></div></div>';
  const groupRows=(r,sg)=>r.filter(x=>x.v).sort((a,b)=>a.g.localeCompare(b.g)||a.n.localeCompare(b.n)).map(x=>[x.n,x.g,v(sg*x.v)]);
  h+='<h3>Assets</h3>'+table(['Account','Group','Amount'],[...groupRows(b.assets,1),['Total assets','',v(b.a)]])+'<h3>Liabilities and equity</h3>'+table(['Account','Group','Amount'],[...groupRows(b.liab,-1),['Total liabilities','',v(b.l)],...groupRows(b.equity,-1),['Accumulated profit / (loss)','Equity',v(b.retained)],['Total equity','',v(b.e)],['Total liabilities and equity','',v(b.l+b.e)],['Unreconciled difference','',v(b.difference)]]);
  if(b.unclassified.length)h+='<h3>Unclassified accounts — review</h3>'+table(['Account','Debit / (credit)'],b.unclassified.map(x=>pair(x.n,x.v)));
- return h+audit(m,RP.t)+info('Profit is independently calculated from income and expense postings, not inserted to make the balance sheet agree. Stock value uses configured costs.')+end()})}
+ return h+audit(m,RP.t)+info('Profit is independently calculated from income and expense postings, not inserted to make the balance sheet agree. Stock value uses dated weighted-average cost.')+end()})}
 function cashflow(){return safe(()=>{let h=header('Cash & bank flow');if(invalid())return h+note('The From date must be on or before the To date.')+end();const m=model(),c=m.flow(RP.f,RP.t);
  h+='<div class="mr-kpis"><div>Opening funds<strong>'+fmt(c.open)+'</strong></div><div>Net movement<strong>'+fmt(c.movement)+'</strong></div><div>Closing funds<strong>'+fmt(c.close)+'</strong></div></div>';
  h+=table(['Movement type','Inflow','Outflow','Net'],[...['Receipt','Payment','Expense payment','Salary payment','Maintenance','Journal'].map(k=>{const a=c.rows.filter(x=>x.kind===k);return[k,v(a.reduce((s,x)=>s+Math.max(x.v,0),0)),v(a.reduce((s,x)=>s+Math.max(-x.v,0),0)),v(sum(a,'v'))]}),['Net movement','', '',v(c.movement)],['Closing funds','', '',v(c.close)],['Reconciliation difference','', '',v(c.difference)]]);
  h+='<h3>Cash and bank transaction detail</h3>'+table(['Date','Reference','Type','Movement'],c.rows.map(r=>[r.d,r.doc,r.kind,v(r.v)]))+info('Management cash and bank movement includes unallocated card/bank clearing. Internal cash-to-bank transfers are net zero. Imported bank statements are not postings. This is not a classified statutory cash flow statement.')+audit(m,RP.t);return h+end()})}
 const oldReg=MBP.screens.reg.html;function register(){return safe(()=>{let h=header('Sales & purchase net register');if(invalid())return h+note('The From date must be on or before the To date.')+end();const m=model(),rows=m.register(RP.f,RP.t,registerSide==='Sales');h+='<div class="mr-toolbar"><button class="'+(registerSide==='Sales'?'p':'')+'" onclick="MehraReports.reg(\'Sales\')">Sales</button><button class="'+(registerSide==='Purchase'?'p':'')+'" onclick="MehraReports.reg(\'Purchase\')">Purchases</button><button onclick="MehraReports.detail()">Detailed item / voucher register</button></div>'+table(['Date','Voucher','Type','Party','Invoice reference','Taxable','VAT','Total'],[...rows.map(r=>[r.date,r.no,r.type,r.party,r.ref,v(r.net),v(r.vat),v(r.total)]),['Total','','','','',v(sum(rows,'net')),v(sum(rows,'vat')),v(sum(rows,'total'))]])+info('Includes linked credit and debit notes using the accounting date. Gross original-voucher and item detail reports remain available.')+audit(m,RP.t);return h+end()})}
-const oldRows=lkRows,oldAll=lkAll,oldPlAll=plAll;
+const oldRows=lkRows,oldAll=lkAll,oldPlAll=plAll;brsRows=function(name){return model().bankRows(name)};
 function ledgerRows(m,n){const k=String(n||'').trim().toLowerCase(),row=(d,doc,x,v)=>({d,doc,x,dr:dollars(Math.max(v,0)),cr:dollars(Math.max(-v,0))});const o=m.opening.filter(x=>x.a===k).reduce((s,x)=>s+x.v,0),rows=o?[row('','Opening','Opening balance',o)]:[];for(const e of m.entries){const v=e.p.filter(p=>p.a===k).reduce((a,p)=>a+p.v,0);if(v)rows.push(row(e.d,e.doc,e.kind+(e.party?' · '+e.party:''),v))}return rows}
 lkRows=function(x){try{const m=model(),n=x.t==='p'?x.n:x.r?.name;if(m.accounts.some(a=>a.k===String(n).trim().toLowerCase()))return ledgerRows(m,n);return oldRows.apply(this,arguments)}catch(e){return oldRows.apply(this,arguments)}};
 lkAll=function(){try{const m=model(),o=oldAll.apply(this,arguments),keys=new Set(o.map(x=>String(x.n).toLowerCase()));m.accounts.forEach(a=>{if(!keys.has(a.k)&&(m.opening.some(x=>x.a===a.k)||m.entries.some(e=>e.p.some(p=>p.a===a.k))))o.push({n:a.n,g:a.g,t:'l',r:{name:a.n,grp:a.g,ob:0,obt:'Dr'}})});return o.sort((a,b)=>a.n.localeCompare(b.n))}catch(e){return oldAll.apply(this,arguments)}};

@@ -21,12 +21,14 @@ async function cloudAI(system,user,json){
  catch(e){return{err:'Could not reach the cloud AI: '+e.message}}}
 
 // Shared server-side validation. Numeric strings are accepted for existing UI/CSV compatibility.
+function payrollDivisor(r,s){return Number(s.div)||new Date(Number(String(r.month).slice(0,4)),Number(String(r.month).slice(5,7)),0).getDate()}
 function validateAccountingRow(col,r){
  const primary={invoices:'amt',notes:'amt',expenses:'amt',receipts:'amt',payments:'amt',journal:'amt',maintenance:'cost',quotations:'amt'};
- const fields={payroll:['basic','days','allow','ot','ded','advr'],inventory:['qty','min','cost','price'],bankstatements:['debit','credit','balance'],stockmoves:['qty']};
+ const fields={payroll:['basic','days','allow','ot','ded','advr'],inventory:['qty','min','cost','price'],bankstatements:['debit','credit','balance'],stockmoves:['qty','unitCost','valueCents']};
  if(fields[col]){
   for(const k of fields[col]){const v=r[k];if(v==null||v==='')continue;const signed=(col==='stockmoves'&&k==='qty')||(col==='bankstatements'&&k==='balance');if(!['number','string'].includes(typeof v)||!String(v).trim()||!Number.isFinite(Number(v))||Math.abs(Number(v))>999999999999||(!signed&&Number(v)<0))return 'Invalid '+k;}
   if(col==='payroll'&&(!/^\d{4}-(0[1-9]|1[0-2])$/.test(r.month||'')||!String(r.emp||'').trim()||r.basic==null||r.basic===''))return 'Payroll month, employee and basic salary are required';
+  if(col==='payroll'&&r.salaryDivisor!=null&&(!Number.isInteger(Number(r.salaryDivisor))||Number(r.salaryDivisor)<1||Number(r.salaryDivisor)>31))return 'Invalid payroll divisor';
   if(col==='payroll'&&Number(r.advr||0)>Number(r.ded||0))return 'Advance recovery exceeds deductions';
   if(col==='bankstatements'&&Number(r.debit||0)>0&&Number(r.credit||0)>0)return 'Bank row cannot contain both debit and credit';
  }
@@ -37,9 +39,20 @@ function validateAccountingRow(col,r){
  if(!dateOK(r.date))return 'A valid transaction date (YYYY-MM-DD) is required';
  for(const k of ['due','sdate','pd','bdate','valid'])if(!blank(r[k])&&!dateOK(r[k]))return 'Invalid '+k+' date';
  const main=primary[col];if(blank(r[main])||!numberOK(r[main]))return 'Invalid or missing '+main+' (maximum 999,999,999,999)';
- if(['receipts','payments','journal','notes'].includes(col)&&Number(r[main])===0)return 'Amount must be greater than zero';
+ const held=['receipts','payments'].includes(col)&&r.pay==='Cheque'&&r.void===true&&numberOK(r.bamt)&&Number(r.bamt)>0;
+ if(['receipts','payments','journal','notes'].includes(col)&&Number(r[main])===0&&!held)return 'Amount must be greater than zero';
+ if(held&&Number(r.amt)!==0)return 'Pending cheque amount must be held at zero';
+ if(col==='expenses'&&r.cat==='Staff advance'&&Number(r.vat||0)>0)return 'Staff loans and advances are not taxable expenses';
  for(const k of ['amt','cost','gross','absd','absrate','absamt','vat','tot','taxable'])if(!blank(r[k])&&!numberOK(r[k]))return 'Invalid '+k;
+ const present=k=>!blank(r[k]), cents=v=>Math.round((Number(v)+Number.EPSILON)*100);
+ if(['invoices','notes','quotations','receipts','payments','expenses','maintenance'].includes(col)&&r.vatx==='No'&&present('vat')&&cents(r.vat)>0)return 'VAT cannot be charged when VAT applicable is No';
+ if(['invoices','notes','quotations'].includes(col)&&present('vat')&&present('tot')&&Math.abs(cents(r.amt)+cents(r.vat)-cents(r.tot))>1)return 'Total must equal net amount plus VAT';
+ if(['receipts','expenses','maintenance'].includes(col)&&r.vatx==='Yes'&&present('taxable')&&present('vat')&&Math.abs(cents(r.taxable)+cents(r.vat)-cents(held?r.bamt:r[main]))>1)return 'Taxable amount and VAT must equal the total';
  if(col==='invoices'&&(typeof r.no!=='string'||!r.no.trim()))return 'Invoice number is required';
+ if(['invoices','quotations'].includes(col)&&r.due&&r.due<r.date)return 'Due date cannot precede document date';
+ if(['receipts','payments'].includes(col)&&!String(r.party||'').trim())return 'Voucher party or ledger is required';
+ if(['receipts','payments'].includes(col)&&r.void&&r.pay!=='Cheque')return 'Only pending cheque vouchers may be held';
+ if(['invoices','notes','quotations'].includes(col)&&present('vat')&&present('tot')&&cents(r.amt)+cents(r.vat)!==cents(r.tot))return 'Total must equal net amount plus VAT to the cent';
  if(col==='journal'){
   if(typeof r.dr!=='string'||typeof r.cr!=='string'||!r.dr.trim()||!r.cr.trim())return 'Debit and credit accounts are required';
   if(r.dr.trim().toLowerCase()===r.cr.trim().toLowerCase())return 'Debit and credit accounts must differ';
@@ -47,11 +60,81 @@ function validateAccountingRow(col,r){
  return '';
 }
 
+// Validate settings used by all posting paths. Keep unknown UI configuration fields intact.
+function validateSettings(s){
+ const date=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
+ for(const [k,lo,hi] of [['vat',0,100],['div',0,31],['fyM',1,12]])if(s[k]!=null&&s[k]!==''&&(!posNum(s[k],lo,hi)||(k!=='vat'&&!Number.isInteger(+s[k]))))return 'Invalid setting: '+k;
+ for(const k of ['booksClosed','f_lock'])if(s[k]&&!date(s[k]))return 'Invalid lock date: '+k;
+ if(s.vatLocks!=null&&(!Array.isArray(s.vatLocks)||s.vatLocks.some(l=>!l||!date(l.from)||!date(l.to)||l.from>l.to)))return 'Invalid VAT lock periods';
+ for(const k of ['offers','auditlog'])if(s[k]!=null&&!Array.isArray(s[k]))return 'Invalid setting list: '+k;
+ if(s.loyalty!=null&&(typeof s.loyalty!=='object'||Array.isArray(s.loyalty)))return 'Invalid loyalty settings';
+ return '';
+}
 // Cross-record controls, evaluated before any database mutation.
 function validateWorkflow(col,kind,data,D){
  const norm=v=>String(v??'').trim().toLowerCase();
  const date=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
  const next=(c)=>{if(c!==col)return D[c]||[];if(kind==='replace')return data;const ids=new Set(data.map(r=>String(kind==='del'?r:r._id)));return (D[c]||[]).filter(r=>!ids.has(String(r._id))).concat(kind==='del'?[]:data)};
+ const live=r=>!r.void&&!r.cancelled&&!['Draft','Void','Cancelled','Canceled'].includes(r.status);
+ if(col==='cheques'&&kind!=='del'){
+  for(const r of data){if(!date(r.date)||!norm(r.payee)||!posNum(r.amt,0.01)||!['Pending','Cleared','Bounced','Cancelled'].includes(r.status)||!(/^(Issued|Received)/.test(r.type||'')))return 'Cheque date, payee, type, status and positive amount are required';
+   if(r.clearedDate&&(!date(r.clearedDate)||r.clearedDate<r.date))return 'Cheque clearing date cannot precede cheque date';
+   if(r.vchId){const c=String(r.type).startsWith('Issued')?'payments':'receipts',v=D[c].find(x=>String(x._id)===String(r.vchId));if(!v||v.pay!=='Cheque'||norm(v.party)!==norm(r.payee)||Math.abs(Number(v.void?v.bamt:v.amt)-Number(r.amt))>0.01)return 'Cheque must match its voucher party, direction and face amount';
+    if(next(col).some(x=>x!==r&&String(x.vchId)===String(r.vchId)&&!['Bounced','Cancelled'].includes(x.status)&&!['Bounced','Cancelled'].includes(r.status)))return 'A voucher can have only one active cheque';
+   }
+   if(r.expId){if(r.vchId||r.invId)return 'Cheque cannot link to more than one source document';const e=D.expenses.find(x=>String(x._id)===String(r.expId));if(!e||e.pay!=='Cheque'||!String(r.type).startsWith('Issued')||Math.abs(+e.amt-+r.amt)>0.01||(norm(e.party)&&norm(e.party)!==norm(r.payee)))return 'Cheque must match the expense amount and party';if(next(col).some(x=>x!==r&&String(x.expId)===String(r.expId)&&!['Bounced','Cancelled'].includes(x.status)&&!['Bounced','Cancelled'].includes(r.status)))return 'An expense can only have one active cheque';}
+   if(!r.vchId&&!r.expId&&r.invId){const i=D.invoices.find(x=>String(x._id)===String(r.invId));if(!i||!live(i)||norm(i.party)!==norm(r.payee)||norm(i.no)!==norm(r.ref)||String(i.type).startsWith('Sales')!==String(r.type).startsWith('Received'))return 'Direct cheque must match its linked invoice';if(r.status==='Cleared'&&(r.clearedDate||r.date)<i.date)return 'Record advance cheque receipts in a receipt voucher for correct tax timing';}
+  }
+ }
+ if(col==='expenses'){for(const old of D.expenses){const cs=D.cheques.filter(c=>String(c.expId||'')===String(old._id)&&!['Bounced','Cancelled'].includes(c.status));if(!cs.length)continue;const r=next(col).find(x=>String(x._id)===String(old._id));if(!r||r.pay!=='Cheque'||norm(r.party)!==norm(old.party)||Number(r.amt)!==Number(old.amt))return 'Cancel the linked cheque before deleting or changing its expense amount, payment method or party';}}
+ if(col==='ledgers'&&kind!=='del')for(const r of data){if(!norm(r.name)||!norm(r.grp)||!posNum(r.ob===''?0:r.ob??0)||!['Dr','Cr',''].includes(String(r.obt??'')))return 'Ledger name, group and valid opening balance required';if(next(col).some(x=>x!==r&&norm(x.name)===norm(r.name)))return 'Duplicate ledger name';}
+ if(col==='budgets'&&kind!=='del')for(const r of data){if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(r.month||'')||!norm(r.costcentre)||!posNum(r.amount??0))return 'Valid month, cost centre and nonnegative budget required';if(next(col).some(x=>x!==r&&x.month===r.month&&norm(x.costcentre)===norm(r.costcentre)&&norm(x.category)===norm(r.category)))return 'Duplicate budget for month, cost centre and category';}
+ if(col==='recurring'&&kind!=='del')for(const r of data){if(!norm(r.party)||!date(r.next)||!posNum(r.amt,0.01)||!['Monthly','Quarterly','Yearly'].includes(r.frequency)||!posNum(r.dueDays===''?30:r.dueDays??30,0,365))return 'Recurring schedule needs party, valid next date, frequency and positive amount';}
+ if(['receipts','payments','notes'].includes(col)&&kind!=='del'){
+  for(const r of data){if(!norm(r.inv)){if(col==='notes')return 'A credit/debit note must reference an invoice or bill';continue;}
+   const match=(D.invoices||[]).filter(i=>live(i)&&norm(i.no)===norm(r.inv)&&(col==='notes'||String(i.type||'').startsWith('Sales')===(col==='receipts')));
+   if(!match.some(i=>norm(i.party)===norm(r.party)))return 'Linked invoice/bill must match the document number, party and voucher type';
+   if(match.filter(i=>norm(i.party)===norm(r.party)).length!==1)return 'Linked invoice/bill is ambiguous';
+   if(col==='notes'){const i=match.find(i=>norm(i.party)===norm(r.party)),sign=n=>String(n.type).startsWith('Credit')||!String(i.type).startsWith('Sales')?-1:1;
+    if(!['Credit note','Debit note'].includes(r.type)||r.date<i.date)return 'Note type or date is invalid (cannot precede the original document)';
+    const nn=next(col).filter(n=>live(n)&&norm(n.inv)===norm(i.no)&&norm(n.party)===norm(i.party));
+    if(+i.amt+nn.reduce((a,n)=>a+sign(n)*Number(n.amt||0),0)<-0.005||Number(i.vat||0)+nn.reduce((a,n)=>a+sign(n)*Number(n.vat||0),0)<-0.005)return 'Credit notes exceed the remaining original invoice value';
+   }
+  }
+ }
+ if(col==='invoices'){
+  // Preserve references: delete or change the linked vouchers first, or issue a credit note.
+  const direct=r=>D.cheques.filter(c=>!c.vchId&&!c.expId&&(String(c.invId||'')===String(r._id)||norm(c.ref)===norm(r.no)&&norm(c.payee)===norm(r.party)&&String(c.type).startsWith('Received')===String(r.type).startsWith('Sales')));
+  const linked=r=>direct(r).length>0||['receipts','payments','notes'].some(c=>D[c].some(v=>norm(v.inv)===norm(r.no)&&norm(v.party)===norm(r.party)&&(c==='notes'||String(r.type||'').startsWith('Sales')===(c==='receipts'))));
+  const existing=new Map(D.invoices.map(r=>[String(r._id),r]));
+  if(kind!=='del')for(const r of data){
+   if(!norm(r.party)||!/^(Sales|Bill)/.test(String(r.type||'')))return 'Invoice requires a party and invoice/bill type';
+   const old=existing.get(String(r._id));
+   if(old&&linked(old)){
+    if(!live(r)||r.cancelled)return 'Do not void an invoice with linked financial records; use a credit note';
+    const notes=D.notes.filter(n=>live(n)&&norm(n.inv)===norm(old.no)&&norm(n.party)===norm(old.party));
+    if(notes.some(n=>n.date<r.date))return 'Invoice date cannot be later than its linked notes';
+    const sign=n=>String(n.type).startsWith('Credit')||!String(old.type).startsWith('Sales')?-1:1;
+    if(Math.round((Number(r.amt)+notes.reduce((a,n)=>a+sign(n)*Number(n.amt||0),0))*100)<0||Math.round((Number(r.vat||0)+notes.reduce((a,n)=>a+sign(n)*Number(n.vat||0),0))*100)<0)return 'Invoice value cannot be less than its existing credit notes';
+   }
+   if(r.recurringId&&next(col).some(x=>x!==r&&String(x.recurringId)===String(r.recurringId)&&x.date===r.date))return 'Recurring invoice for this schedule and date already exists';
+   if(r.quotationNo&&next(col).some(x=>x!==r&&norm(x.quotationNo)===norm(r.quotationNo)))return 'Quotation has already been invoiced';
+   if(r.status==='Paid'){const sales=String(r.type).startsWith('Sales'),vs=D[sales?'receipts':'payments'].filter(v=>live(v)&&norm(v.inv)===norm(r.no)&&norm(v.party)===norm(r.party));
+    const paid=vs.reduce((a,v)=>a+(v.pay==='Cheque'?(D.cheques.some(c=>String(c.vchId)===String(v._id)&&c.status==='Cleared')?Number(v.amt||v.bamt||0):0):Number(v.amt||0)),0)+D.cheques.filter(c=>c.status==='Cleared'&&!c.vchId&&!c.expId&&norm(c.ref)===norm(r.no)&&norm(c.payee)===norm(r.party)&&String(c.type).startsWith('Issued')===!sales).reduce((a,c)=>a+Number(c.amt||0),0);
+    const notes=D.notes.filter(n=>live(n)&&norm(n.inv)===norm(r.no)&&norm(n.party)===norm(r.party)),total=Number(r.amt||0)+Number(r.vat||0)+notes.reduce((a,n)=>a+(String(n.type).startsWith('Credit')||!sales?-1:1)*(Number(n.amt||0)+Number(n.vat||0)),0);
+    if(paid<total-0.01)return 'Enter and settle the receipt/payment voucher before marking this invoice Paid';
+   }
+  }
+  const replacement=kind==='del'?null:new Map(data.map(r=>[String(r._id),r]));
+  const targets=kind==='replace'?D.invoices:kind==='del'?data.map(x=>existing.get(String(x))).filter(Boolean):data.map(r=>existing.get(String(r._id))).filter(Boolean);
+  for(const old of targets){const r=replacement?.get(String(old._id));if((!r||norm(r.no)!==norm(old.no)||norm(r.party)!==norm(old.party)||String(r.type||'').startsWith('Sales')!==String(old.type||'').startsWith('Sales'))&&linked(old))return 'Invoice/bill has linked vouchers or notes; remove or correct those links first';}
+ }
+ if(col==='inventory'){
+  const nxt=next(col);for(const old of D.inventory){if(!D.stockmoves.some(m=>norm(m.item)===norm(old.item)))continue;const r=nxt.find(x=>String(x._id)===String(old._id));
+   if(!r||norm(r.item)!==norm(old.item)||r.kind==='Service'||Number(r.qty||0)!==Number(old.qty||0)||norm(r.godown)!==norm(old.godown))return 'Item has stock history; use stock adjustments instead of changing opening quantity, item name or opening location';
+   if(old.openingCost!=null&&Number(r.openingCost??old.openingCost)!==Number(old.openingCost))return 'Opening valuation is fixed after stock movements';
+  }
+ }
  if(col==='inventory'&&kind!=='del'){
   const names=new Set();for(const r of next(col)){const k=norm(r.item);if(!k&&data.includes(r))return 'Stock item name is required';if(k&&names.has(k)&&data.some(x=>norm(x.item)===k))return 'Duplicate stock item name: '+r.item;names.add(k)}
   const seen=new Set();for(const r of next(col)){const k=norm(r.barcode);if(!k)continue;if(seen.has(k)&&data.some(x=>norm(x.barcode)===k))return 'Duplicate barcode: '+r.barcode;seen.add(k)}
@@ -112,15 +195,21 @@ function validateWorkflow(col,kind,data,D){
  }
  if(col==='payroll'&&kind!=='del'){
   const seen=new Set();for(const r of next(col)){const k=norm(r.emp)+'|'+r.month;if(seen.has(k))return 'Duplicate employee payroll month';seen.add(k)}
-  for(const r of data){const days=Number(D.settings.div)||new Date(Number(r.month.slice(0,4)),Number(r.month.slice(5,7)),0).getDate();const worked=r.days==null||r.days===''?days:Number(r.days);if(worked>days)return 'Days worked exceed payroll divisor';if(Number(r.ded||0)>Number(r.basic)*worked/days+Number(r.allow||0)+Number(r.ot||0)+0.000001)return 'Deductions exceed gross salary';}
+  for(const r of data){const days=Number(r.salaryDivisor)||Number(D.settings.div)||new Date(Number(r.month.slice(0,4)),Number(r.month.slice(5,7)),0).getDate();const worked=r.days==null||r.days===''?days:Number(r.days);if(worked>days)return 'Days worked exceed payroll divisor';if(Number(r.ded||0)>Number(r.basic)*worked/days+Number(r.allow||0)+Number(r.ot||0)+0.000001)return 'Deductions exceed gross salary';}
  }
- if(col==='bankstatements'&&kind!=='del')for(const r of data){if(!date(r.date)||!norm(r.account))return 'Valid bank date and account required';if(!(Number(r.debit||0)>0||Number(r.credit||0)>0))return 'Bank movement must be nonzero';}
+ if(col==='bankstatements'&&kind!=='del')for(const r of data){if(!date(r.date)||!norm(r.account))return 'Valid bank date and account required';if(!(Number(r.debit||0)>0||Number(r.credit||0)>0))return 'Bank movement must be nonzero';if(r.importKey&&next(col).some(x=>x!==r&&String(x.importKey)===String(r.importKey)))return 'This bank statement row was already imported';}
  if(['stockmoves','inventory'].includes(col)){
   const dg=(D.godowns||[]).find(g=>String(g.name||'').trim())?.name||'Main store';
   const balances=(items,moves)=>{const m=new Map();const add=(r,q,b)=>{const k=JSON.stringify([norm(r.item),r.godown||dg,b]);m.set(k,(m.get(k)||0)+Number(q||0))};for(const r of items)if(r.kind!=='Service')add(r,r.qty,'');for(const r of moves)add(r,r.qty,String(r.batch||''));return m};
   const items=next('inventory'),moves=next('stockmoves');
+  if(col==='stockmoves'){
+   const pairs=mvs=>{const sum=new Map();for(const r of mvs){if(!/^Transfer (in|out)$/i.test(r.type||''))continue;const k=[norm(r.item),String(r.batch||''),r.date,norm(r.ref)].join('|');sum.set(k,(sum.get(k)||0)+Number(r.qty||0));}return sum;};
+   const prior=pairs(D.stockmoves),after=pairs(moves);for(const [k,v] of after)if(Math.abs(v)>0.000001&&Math.abs(v)>Math.abs(prior.get(k)||0)+0.000001)return 'Transfer in and out quantities must balance';
+  }
   if(col==='stockmoves'&&kind!=='del')for(const r of data){if(!date(r.date)||!norm(r.item)||!Number(r.qty))return 'Stock movement requires item, valid date and nonzero quantity';if(!items.some(i=>norm(i.item)===norm(r.item)&&i.kind!=='Service'))return 'Unknown stock item';}
   const before=balances(D.inventory||[],D.stockmoves||[]),after=balances(items,moves);for(const [k,v] of after)if(v< -0.000001&&v<(before.get(k)||0)-0.000001)return 'Insufficient stock for '+k;
+  const lows=(its,mvs)=>{const cur=balances(its,[]),min=new Map(cur);const dt=new Map();for(const m of mvs){const k=JSON.stringify([norm(m.item),m.godown||dg,String(m.batch||'')]),d=m.date+'|'+k;dt.set(d,(dt.get(d)||0)+Number(m.qty||0))}for(const d of [...dt.keys()].sort()){const k=d.slice(d.indexOf('|')+1),v=(cur.get(k)||0)+dt.get(d);cur.set(k,v);min.set(k,Math.min(min.get(k)||0,v))}return min};
+  const oldLow=lows(D.inventory,D.stockmoves),newLow=lows(items,moves);for(const [k,v] of newLow)if(v< -0.000001&&v<(oldLow.get(k)||0)-0.000001)return 'Insufficient stock on transaction date for '+k;
  }
  return '';
 }
@@ -181,7 +270,11 @@ D.cfg=Object.assign({idleH:12,idleMin:10,maxFail:5,lockMin:15,minPw:12,port:3000
 const PORT=+process.env.PORT||+D.cfg.port||3000,SUP=process.env.MEHRA_LOOP=='1',BRD=path.join(DIRX,'branding'),ICO=path.join(DIR,'mehra.ico');
 if(!D.users||!D.users.length){D.users=[SEED.adm||firstAdmin()]}
 D.users.forEach(u=>{if(pwOk(u,'admin123'))u.must=true});   // anyone still on the default password must change it
-const save=()=>tx(()=>putMeta(db,D));   // settings, configuration and users (small); data rows are saved one by one with dbPut / dbDel
+const save=()=>tx(()=>putMeta(db,D));
+ // Snapshot legacy values as recorded when the maintenance build first opens a company.
+ const payrollMigration=D.payroll.filter(r=>!r.salaryDivisor&&/^\d{4}-(0[1-9]|1[0-2])$/.test(r.month||'')).map(r=>({...r,salaryDivisor:payrollDivisor(r,D.settings)}));
+ let seq=D.stockmoves.reduce((n,r)=>Math.max(n,Number(r.stockSeq)||0),0);const stockMigration=D.stockmoves.filter(r=>!r.stockSeq).map(r=>({...r,stockSeq:++seq}));
+ if(payrollMigration.length||stockMigration.length){tx(()=>{dbPut('payroll',payrollMigration);dbPut('stockmoves',stockMigration)});for(const [c,rs] of [['payroll',payrollMigration],['stockmoves',stockMigration]]){const m=new Map(rs.map(r=>[String(r._id),r]));D[c]=D[c].map(r=>m.get(String(r._id))||r)}}   // settings, configuration and users (small); data rows are saved one by one with dbPut / dbDel
 save();
 const BKD=path.join(DIRX,'backups'),BKRE=/^data-[A-Za-z0-9._-]+\.(db|json)$/;
 // ---- Activity log (activity.log, one line per action) and backup copy to a second folder ----
@@ -205,7 +298,7 @@ const copy2=n=>{let dir=String(D.cfg.backupDir||'').trim();if(!dir)return;if(DIR
  const was=BK2.ok;try{fs.mkdirSync(dir,{recursive:true});fs.copyFileSync(path.join(BKD,n),path.join(dir,n));
   const lim=Date.now()-D.cfg.keepDays*864e5;fs.readdirSync(dir).filter(x=>BKRE.test(x)).forEach(x=>{const f=path.join(dir,x);if(fs.statSync(f).mtimeMs<lim)fs.unlinkSync(f)});
   BK2.t=Date.now();BK2.ok=true;BK2.err=''}catch(e){BK2.t=Date.now();BK2.ok=false;BK2.err=e.message;if(was!==false)AL('system','BACKUP COPY FAILED',e.message)}};
-const bk=manual=>{fs.mkdirSync(BKD,{recursive:true});const t=new Date().toISOString(),n='data-'+(manual===true?t.slice(0,19).replace(/[T:]/g,'-')+'-manual':t.slice(0,10))+'.db';const dest=path.join(BKD,n);try{fs.unlinkSync(dest)}catch(e){}db.exec("VACUUM INTO '"+dest.replace(/'/g,"''")+"'");copy2(n);
+const bk=manual=>{fs.mkdirSync(BKD,{recursive:true});const t=new Date().toISOString(),n='data-'+(manual===true?t.slice(0,23).replace(/[T:.]/g,'-')+'-'+crypto.randomBytes(3).toString('hex')+'-manual':t.slice(0,10))+'.db';const dest=path.join(BKD,n);try{fs.unlinkSync(dest)}catch(e){}db.exec("VACUUM INTO '"+dest.replace(/'/g,"''")+"'");copy2(n);
  // every backup is also saved as .json (the file "Restore from file" reads). The .db stays as the complete copy.
  const jn=n.replace(/\.db$/,'.json'),jd=path.join(BKD,jn),o={};COLS.forEach(c=>o[c]=D[c]);o.settings=D.settings;fs.writeFileSync(jd+'.tmp',JSON.stringify(o));fs.renameSync(jd+'.tmp',jd);copy2(jn);
  try{const lim=Date.now()-D.cfg.keepDays*864e5;fs.readdirSync(BKD).filter(x=>BKRE.test(x)).forEach(x=>{const f=path.join(BKD,x);if(fs.statSync(f).mtimeMs<lim)fs.unlinkSync(f)})}catch(e){}return jn};
@@ -296,7 +389,7 @@ const posSet=(k,d)=>{const v=D.settings['f_'+k];return v==null||v===''?d:v};
 const posStockOn=()=>!['0','false'].includes(String(posSet('rst_stock',1)));
 const posToday=()=>new Date().toLocaleDateString('en-CA');
 const posTime=()=>new Date().toTimeString().slice(0,5);
-const posLocked=d=>{if(d&&((D.settings.booksClosed&&d<=D.settings.booksClosed)||locked(d)))posFail('The accounting period for this bill is closed.',423)};
+const posLocked=d=>{if(d&&((D.settings.booksClosed&&d<=D.settings.booksClosed)||(D.settings.f_lock&&d<=D.settings.f_lock)||locked(d)))posFail('The accounting period for this bill is closed.',423)};
 const posStaff=adm=>!adm&&POS_BIZ.test(String(D.settings.biz||''));
 const posRows=(c,adm)=>{
  if(!posStaff(adm))return rows(c,adm);
@@ -321,7 +414,9 @@ function posNo(prefix,rows,field='no'){
  let max=0;for(const r of rows){const m=String(r[field]||'').match(/(\d+)$/);if(m&&Number.isSafeInteger(+m[1]))max=Math.max(max,+m[1])}
  return prefix+'-'+String(max+1).padStart(4,'0');
 }
+function stockSequence(rows){if(!rows?.length)return;let seq=D.stockmoves.reduce((n,r)=>Math.max(n,Number(r.stockSeq)||0),0);const old=new Map(D.stockmoves.map(r=>[String(r._id),r.stockSeq]));for(const r of rows)r.stockSeq=old.get(String(r._id))||++seq}
 function posCommit(changes,u){
+ if(changes.stockmoves?.put)stockSequence(changes.stockmoves.put);
  // No mutation of live arrays until all writes and their audit records commit.
  POS_AUDIT_STRICT=true;try{tx(()=>{for(const [col,v] of Object.entries(changes)){
   if(v.del?.length){for(const id of v.del){const old=D[col].find(x=>String(x._id)===String(id));AUD(u.u,'counter removed '+col,String(id),col,id,old,null)}dbDel(col,v.del)}
@@ -331,6 +426,71 @@ function posCommit(changes,u){
  }finally{POS_AUDIT_STRICT=false}
  for(const [col,v] of Object.entries(changes)){const ids=new Set([...(v.del||[]),...(v.put||[]).map(r=>r._id)].map(String));D[col]=D[col].filter(r=>!ids.has(String(r._id))).concat(v.put||[])}
  soon();
+}
+function invoiceStockChanges(kind,data,D){
+ const meaningful=['date','type','party','no','mode','lines','dnref','cancelled','amt','vat','rec','xexp','ptr'];
+ const live=r=>!r.cancelled&&!['Draft','Void','Cancelled','Canceled'].includes(r.status);
+ if(kind==='put')data=data.filter(r=>{const old=D.invoices.find(x=>String(r._id)===String(x._id));return !old||live(old)!==live(r)||meaningful.some(k=>JSON.stringify(r[k]??'')!==JSON.stringify(old[k]??''))});
+ const affected=new Set(kind==='replace'?D.invoices.map(r=>String(r._id)):data.map(r=>String(kind==='del'?r:r._id)));
+ const old=D.stockmoves.filter(m=>m.invId&&affected.has(String(m.invId))&&!m.posid&&!m.counterPurchaseId);
+ const oldFor=new Map(D.invoices.map(r=>[String(r._id),r]));
+ const add=[],dg=D.godowns.find(x=>String(x.name||'').trim())?.name||'Main store';
+ const invs=kind==='del'?[]:data;
+ const n=v=>String(v??'').trim().toLowerCase();
+ for(const r of invs){
+  if(r.posid||r.counterPurchaseId)continue;
+  if(r.cancelled||['Draft','Void','Cancelled','Canceled'].includes(r.status))continue;
+  const bill=String(r.type||'').startsWith('Bill');
+  if(r.dnref){const c=bill?'receiptnotes':'deliverynotes',note=D[c].filter(x=>n(x.no)===n(r.dnref)&&(!n(x.party)||n(x.party)===n(r.party)));if(note.length!==1)posFail('Linked delivery/receipt note was not found for this party');if(note[0].date>r.date)posFail('Invoice date cannot precede the linked stock note');if(!D.stockmoves.some(m=>String(m.vchId)===String(note[0]._id)))posFail('Linked note has no posted stock movements');
+   if(D.invoices.some(x=>!affected.has(String(x._id))&&n(x.dnref)===n(r.dnref)&&String(x.type).startsWith('Bill')===bill&&!['Cancelled','Void','Draft'].includes(x.status))||invs.some(x=>x!==r&&n(x.dnref)===n(r.dnref)&&String(x.type).startsWith('Bill')===bill))posFail('Delivery/receipt note is already invoiced',409);
+   continue;
+  }
+  if(r.mode==='Accounting-wise')continue;
+  let lines=[],lineData={};try{lineData=typeof r.lines==='string'?JSON.parse(r.lines||'{}'):(r.lines||{});lines=lineData.rows||[]}catch{posFail('Invalid invoice item lines')}
+  if(!Array.isArray(lines)||lines.some(l=>!l||typeof l!=='object'||Array.isArray(l)))posFail('Invalid item lines');
+  const val=l=>{const q=Number(l.qty||0),u=Number(l.unit??l.rate??0),d=Number(lineData.d||0);return l.tot!=null&&l.tot!==''?Number(l.tot):Math.floor((q*u-(d?Number(l.abs||0)*u/d:0))*100+1e-6)/100};
+  const declared=lines.reduce((n,l)=>n+val(l),0);let extras=0;try{extras=JSON.parse(r.xexp||'[]').reduce((n,x)=>n+Number(x.a||0),0)}catch{}const target=Number(r.amt||0)-extras;
+  if(bill&&lines.length&&(!Number.isFinite(declared)||declared<0||target<0))posFail('Invalid item purchase total');
+  const factor=declared>0?target/declared:1;
+  let remaining=Math.round(target*100);const lineValues=lines.map((l,j)=>{if(!bill)return posR(val(l));const c=j===lines.length-1?remaining:Math.round(val(l)*factor*100);remaining-=c;return c/100});
+  for(let j=0;j<lines.length;j++){const l=lines[j],it=D.inventory.find(x=>n(x.item)===n(l.desc));if(!it||it.kind==='Service')continue;
+   if(!posNum(l.qty,0.000001,1e9)||!posNum(l.unit??l.rate??0))posFail('Invalid stock item quantity or rate');
+   const qty=Number(l.qty),batch=String(l.bt||''),godown=l.gd||dg;
+   if(it.batch==='Yes'&&!batch)posFail('A batch number is required for '+it.item);
+   if(l.ex&&(!posDate(l.ex)||l.ex<r.date))posFail('Expired or invalid stock batch');
+   if(!bill&&batch&&D.stockmoves.some(m=>n(m.item)===n(it.item)&&n(m.batch)===n(batch)&&m.exp&&m.exp<r.date))posFail('Expired batch cannot be sold');
+   const value=lineValues[j];
+   if(bill&&(!Number.isFinite(value)||value<0))posFail('Invalid item purchase value');
+   const m={_id:'inv-mv-'+crypto.createHash('sha256').update(String(r._id)+'|'+j).digest('hex').slice(0,30),date:r.date,type:bill?'Purchase':'Sale',item:it.item,godown,batch,mfg:l.mf||'',exp:l.ex||'',qty:bill?qty:-qty,ref:r.no,note:r.party||'',invId:r._id,invoiceManaged:true};
+   if(bill){const blocked=String(r.rec||'').toLowerCase().startsWith('no');const extra=blocked&&Number(r.amt)>0?value/Number(r.amt)*Number(r.vat||0):0;m.unitCost=(value+extra)/qty;m.valueCents=Math.round((value+extra)*100)}
+   add.push(m);
+  }
+ }
+ if(!old.length&&!add.length)return null;
+ const removed=new Set(old.map(m=>String(m._id))),base=D.stockmoves.filter(m=>!removed.has(String(m._id)));
+ const fault=validateWorkflow('stockmoves','replace',base.concat(add),D);if(fault)posFail(fault,409);
+ return {del:old.map(m=>m._id),put:add};
+}
+const STOCK_VOUCHERS={receiptnotes:'Receipt note',deliverynotes:'Delivery note',rejectionsin:'Rejection in',rejectionsout:'Rejection out',materialin:'Material in',materialout:'Material out',stockjournals:'Stock journal',physicalstock:'Physical count'};
+function stockVoucherChanges(col,kind,data,D){
+ const ids=new Set(kind==='replace'?D[col].map(r=>String(r._id)):data.map(r=>String(kind==='del'?r:r._id)));
+ const old=D.stockmoves.filter(m=>m.vchCol===col&&ids.has(String(m.vchId))),add=[],dg=D.godowns.find(x=>String(x.name||'').trim())?.name||'Main store',kept=D.stockmoves.filter(m=>!old.includes(m));
+ for(const row of D[col].filter(r=>ids.has(String(r._id))))if(['receiptnotes','deliverynotes'].includes(col)&&D.invoices.some(i=>posNorm(i.dnref)===posNorm(row.no)&&String(i.type).startsWith('Bill')===(col==='receiptnotes')&&(!row.party||posNorm(i.party)===posNorm(row.party))&&!['Draft','Void','Cancelled','Canceled'].includes(i.status)))posFail('Stock note has a linked invoice; correct that invoice before editing or deleting the note',409);
+ for(const r of kind==='del'?[]:data){
+  if(!posDate(r.date)||!String(r.no||'').trim())posFail('Stock voucher date and number are required');
+  if(D[col].some(x=>!ids.has(String(x._id))&&posNorm(x.no)===posNorm(r.no))||data.some(x=>x!==r&&posNorm(x.no)===posNorm(r.no)))posFail('Duplicate stock voucher number',409);
+  let lines;try{lines=(typeof r.lines==='string'?JSON.parse(r.lines):r.lines)?.rows}catch{}if(!Array.isArray(lines)||!lines.length)posFail('Stock voucher requires item lines');
+  for(let j=0;j<lines.length;j++){const l=lines[j],it=D.inventory.find(x=>posNorm(x.item)===posNorm(l.item)&&x.kind!=='Service');if(!it)posFail('Unknown stock item: '+l.item);
+   const batch=String(l.batch||''),gd=l.godown||dg,qty=Number(l.qty),mk=(type,g,q,cost)=>{const m={_id:'sv-'+crypto.createHash('sha256').update(col+'|'+r._id+'|'+j+'|'+type).digest('hex').slice(0,30),date:r.date,type,item:it.item,godown:g,batch,mfg:l.mfg||'',exp:l.exp||'',qty:q,ref:r.no,note:r.party||r.note||'',vchId:r._id,vchCol:col,voucherManaged:true};if(cost!=null&&q>0){m.unitCost=cost;m.valueCents=Math.round(q*cost*100)}add.push(m);};
+   if(col==='physicalstock'){if(!posNum(l.phys,0))posFail('Counted quantity must be nonnegative');const before=(String(it.godown||dg)===String(gd)&&!batch?Number(it.qty||0):0)+kept.concat(add).filter(m=>posNorm(m.item)===posNorm(it.item)&&String(m.godown||dg)===String(gd)&&String(m.batch||'')===batch&&m.date<=r.date).reduce((n,m)=>n+Number(m.qty||0),0),delta=Number(l.phys)-before;if(Math.abs(delta)>0.000001)mk('Physical count',gd,delta,delta>0?Number(it.cost||0):undefined);continue;}
+   if(!posNum(l.qty,0.000001))posFail('Stock quantity must be positive');
+   if(col==='stockjournals'){if(r.mode==='Transfer'){if(!l.to||l.to===gd)posFail('Select different transfer warehouses');mk('Transfer out',gd,-qty);mk('Transfer in',l.to,qty);}else{const produced=l.dir==='Produced';mk(produced?'Produced':'Consumed',gd,produced?qty:-qty,produced?Number(it.cost||0):undefined);}continue;}
+   const inbound=['receiptnotes','rejectionsin','materialin'].includes(col);if(inbound&&l.exp&&(!posDate(l.exp)||l.exp<r.date))posFail('Invalid or expired incoming batch');if(it.batch==='Yes'&&!batch)posFail('Stock batch required');
+   if(col==='receiptnotes'&&!posNum(l.rate,0))posFail('Receipt note requires a valid unit cost');
+   mk(STOCK_VOUCHERS[col],gd,inbound?qty:-qty,inbound?Number(col==='receiptnotes'?l.rate:it.cost||0):undefined);
+  }
+ }
+ const fault=validateWorkflow('stockmoves','replace',kept.concat(add),D);if(fault)posFail(fault,409);return {del:old.map(x=>x._id),put:add};
 }
 function posResponse(s,u,changes={},record){const out={};for(const c of Object.keys(changes))if(u.role==='admin'||!ADMC.includes(c))out[c]=posRows(c,u.role==='admin');return send(s,200,{rows:D.rst_orders,updates:out,record})}
 // Counter stock purchase: one durable transaction for catalogue, supplier bill and stock receipts.
@@ -368,7 +528,7 @@ function counterPurchase(s,u,b){
   if(old?.barcode&&barcode&&posNorm(old.barcode)!==posNorm(barcode))posFail('Barcode differs from the existing item master: '+name+'. Correct the barcode in Stock items first.');
   const unitNet=posQ(unitGross/(1+rate/100)),lineGross=posR(qty*unitGross),lineNet=posR(lineGross/(1+rate/100)),lineVat=posR(lineGross-lineNet);
   const r=old?{...old}:{_id:'qpit-'+crypto.randomBytes(12).toString('hex'),item:name,kind:'Goods',qty:0,min:0,godown:dg,cost:0,price:0};
-  if(barcode)r.barcode=barcode;if(batch)r.batch='Yes';r.cost=unitNet;r.sup=party;r.purchaseInclVat=unitGross;r.purchaseVatRate=rate;
+  if(barcode)r.barcode=barcode;if(batch)r.batch='Yes';r.openingCost=old?.openingCost??old?.cost??unitNet;r.cost=unitNet;r.sup=party;r.purchaseInclVat=unitGross;r.purchaseVatRate=rate;
   const hasSale=l.saleBasis==='ex'||l.saleBasis==='inc';
   if(hasSale){
    const amount=Number(l.saleAmount);
@@ -380,7 +540,7 @@ function counterPurchase(s,u,b){
   if(!hasSale&&l.saleAmount!==''&&l.saleAmount!==null&&l.saleAmount!==undefined)posFail('Select a selling price basis.');
   staged.set(String(r._id),r);updates.set(String(r._id),r);
   rows.push({desc:r.item,qty,unit:unitNet,tot:lineNet,abs:0,vat:lineVat,gross:lineGross,barcode:r.barcode||'',purchaseIncl:unitGross,saleEx:r.saleExVat??null,saleIncl:r.saleInclVat??null,bt:batch,ex:expiry,gd:r.godown||dg});
-  moves.push({_id:'qpmv-'+id+'-'+moves.length,date,type:'Purchase',item:r.item,godown:r.godown||dg,batch,exp:expiry,mfg:'',qty,ref:no,note:party,invId:invId,counterPurchaseId:id});
+  moves.push({_id:'qpmv-'+id+'-'+moves.length,date,type:'Purchase',item:r.item,godown:r.godown||dg,batch,exp:expiry,mfg:'',qty,unitCost:unitNet,valueCents:Math.round(lineNet*100),ref:no,note:party,invId:invId,counterPurchaseId:id});
   net=posR(net+lineNet);vat=posR(vat+lineVat);gross=posR(gross+lineGross);
  }
  const supplier=D.suppliers.find(x=>posNorm(x.name)===posNorm(party));
@@ -455,9 +615,12 @@ function posSale(o,ls,changes){
  if(oldInv&&D.receipts.some(x=>x.inv===oldInv.no))posFail('This legacy bill already has receipts. Reconcile it before checkout.',409);
  if(oldInv)posLocked(oldInv.date);
  const no=oldInv?.no||'POS-'+o.no;
- if(D.invoices.some(x=>x.no===no&&String(x.type).startsWith('Sales')&&x._id!==oldInv?._id))posFail('Invoice number already exists. Contact the administrator.',409);
+ if(!oldInv&&D.invoices.some(x=>String(x._id)==='posinv-'+o._id))posFail('Invoice record ID already exists.',409);
+ if(D.receipts.some(x=>String(x._id).startsWith('posrct-'+o._id+'-'))||D.stockmoves.some(x=>String(x._id).startsWith('posmv-'+o._id+'-')))posFail('Counter posting ID already exists.',409);
+ if(D.invoices.some(x=>posNorm(x.no)===posNorm(no)&&String(x.type).startsWith('Sales')&&x._id!==oldInv?._id))posFail('Invoice number already exists. Contact the administrator.',409);
  const inv={...(oldInv||{}),_id:oldInv?._id||'posinv-'+o._id,posid:o._id,no,type:'Sales (to client)',party,date:o.date,due:o.date,desc:'Counter bill '+o.no,amt:String(c.tx),vatx:c.vat?'Yes':'No',vat:String(c.vat),tot:String(c.tot),status:credit?(credit<c.tot?'Partially paid':'Unpaid'):'Paid',pd:credit?'':o.date,job:'Counter sales',mode:'Accounting-wise',counter:o.counter,lines:JSON.stringify({d:0,rows:[{desc:'Counter sales',unit:c.tx,qty:1}]})};
  const rec=pays.filter(p=>!p.m.startsWith('Credit')).map((p,i)=>({_id:'posrct-'+o._id+'-'+i,posid:o._id,no:'RCT-'+o.no+'-'+(i+1),date:o.date,party,inv:no,vatx:'No',taxable:String(p.a),vat:'0',amt:String(p.a),pay:p.m==='Cash'?'Cash':p.m==='Card'?'Card':'Bank transfer',ref:'Counter '+o.no}));
+ if(rec.some(r=>D.receipts.some(x=>posNorm(x.no)===posNorm(r.no))))posFail('The generated receipt number already exists; correct the conflicting document before checkout.',409);
  Object.assign(o,{posted:no,paid:c.tot,sub:c.sub,discAmt:c.dsc,svcAmt:c.svc,vatAmt:c.vat,total:c.tot,medDone:stock.medUpdates.length?'1':'',cashier:o.cashier||o.waiter});
  const led=D.ledgers.find(x=>posNorm(x.name)==='counter sales');if(led&&!['Sales Accounts','Direct Incomes'].includes(led.grp))posFail('Ledger "Counter sales" must be a sales/income ledger.');if(!led)changes.ledgers={put:[{_id:'pos-sales-ledger',name:'Counter sales',grp:'Sales Accounts',ob:'0',obt:'Cr'}]};
  changes.invoices={put:[inv]};changes.receipts={put:rec};
@@ -481,7 +644,8 @@ function posRefund(o,u,changes){
  posLocked(r.date);
  const party=inv.party,cn={_id:'poscn-'+r._id,posid:r._id,no:r.posted,type:'Credit note',inv:inv.no,party,date:r.date,vatx:c.vat?'Yes':'No',amt:String(c.tx),vat:String(c.vat),tot:String(c.tot),reason:'Full counter refund of '+orig.no};
  const pays=ps.map((p,i)=>({_id:'pospay-'+r._id+'-'+i,posid:r._id,no:'PAY-'+r.no+'-'+(i+1),date:r.date,party,inv:'',vatx:'No',taxable:String(p.a),vat:'0',amt:String(p.a),pay:p.m==='Cash'?'Cash':p.m==='Card'?'Card':'Bank transfer',ref:cn.no,note:'Refund of '+inv.no}));
- const moves=restock?D.stockmoves.filter(m=>m.vchId===orig._id&&m.posid===orig._id&&+m.qty<0).map((m,i)=>({...m,_id:'posmv-'+r._id+'-'+i,date:r.date,qty:-Number(m.qty),type:'Sales return',ref:r.no,vchId:r._id,posid:r._id,note:'Full return of '+orig.no})):[];
+ if(D.notes.some(n=>posNorm(n.no)===posNorm(cn.no))||pays.some(r=>D.payments.some(x=>posNorm(x.no)===posNorm(r.no))))posFail('A generated refund document number already exists.',409);
+ const moves=restock?D.stockmoves.filter(m=>m.vchId===orig._id&&m.posid===orig._id&&+m.qty<0).map((m,i)=>({...m,_id:'posmv-'+r._id+'-'+i,date:r.date,qty:-Number(m.qty),returnOfMove:m._id,type:'Sales return',ref:r.no,vchId:r._id,posid:r._id,note:'Full return of '+orig.no})):[];
  changes.notes={put:[cn]};changes.payments={put:pays};changes.stockmoves={put:moves};return r;
 }
 function posOp(s,u,kind,data){
@@ -512,6 +676,10 @@ function posOp(s,u,kind,data){
   const r={...old,status:'Cancelled',cancelWhy:String(o.cancelWhy).slice(0,500),posRev:o.posRev};changes.rst_orders={put:[r]};posCommit(changes,u);return posResponse(s,u,changes,r);
  }
  if(!['pct','amt'].includes(o.discType||'pct')||!posNum(o.disc??0,0,o.discType==='amt'?1e9:100))posFail('Invalid discount.');
+ if(u.role!=='admin'&&(Number(o.disc||0)!==+(old?.disc||0)||(o.discType||'pct')!==(old?.discType||'pct'))){
+  const ly=D.settings.loyalty||{},allowed=+o.red>0&&o.discType==='amt'&&Math.abs(+o.disc-posR(+o.red*(+ly.value||0)))<0.001;
+  if(!allowed)posFail('Only an administrator may change a manual discount.',403);
+ }
  if(+o.red){const ly=D.settings.loyalty||{},pts=Math.floor(D.rst_orders.filter(x=>x._id!==o._id&&!x.retOf&&!D.rst_orders.some(r=>r.retOf===x._id)&&posNorm(x.cust)===posNorm(o.cust)&&x.status!=='Cancelled').reduce((a,x)=>a+(x.status==='Paid'&&!x.retOf?Math.floor(posCalc(x).tot*(+ly.earn||0)):0)-(+x.red||0),0));if(!posNum(o.red,1,pts)||!String(o.cust||'').trim()||o.discType!=='amt'||!(+ly.value>0)||Math.abs(+o.disc-posR(+o.red*+ly.value))>0.001)posFail('Invalid or insufficient loyalty points.')}
  o.taxInclusive=old?(old.taxInclusive===true||old.taxInclusive==='1'):(D.settings.posTaxInclusive===true||D.settings.posTaxInclusive==='1');o.vatPct=old?.vatPct??(o.type==='Counter'?+D.settings.vat:+posSet('rst_vat',D.settings.vat));
  o.svcPct=o.type==='Dine-in'?(old?.svcPct??+posSet('rst_svc',0)):0;o.delivery=o.type==='Delivery'?(old?.delivery??+posSet('rst_delfee',0)):0;
@@ -546,12 +714,12 @@ const LC=['invoices','notes','expenses','receipts','payments','maintenance','jou
 const VATL=/^(output vat|input vat)/i;
 const locked=d=>!!d&&(D.settings.vatLocks||[]).some(l=>d>=l.from&&d<=l.to);
 const taxD=(r,col)=>{const a=String(r.date||''),b=col=='invoices'&&(String(r.type).startsWith('Sales')||/^(Reverse|Import)/.test(r.ptr||''))?String(r.sdate||''):'';return b&&(!a||b<a)?b:a};
-const saleOf=r=>r.inv?D.invoices.find(i=>i.no==r.inv&&String(i.type).startsWith('Sales')):null;
+const saleOf=r=>r.inv?D.invoices.find(i=>posNorm(i.no)===posNorm(r.inv)&&posNorm(i.party)===posNorm(r.party)&&String(i.type).startsWith('Sales')):null;
 const advLocked=(r,col)=>{if(col!='receipts')return false;const i=saleOf(r);return !!i&&String(r.date||'')<taxD(i,'invoices')&&locked(taxD(i,'invoices'))};   // an advance changes the later invoice period too
 const inLock=(r,col)=>{if(!r)return false;if(col=='journal'){const a=String(r.dr||'').trim(),b=String(r.cr||'').trim();if(!(VATL.test(a)||VATL.test(b))||/^vat payable - fta$/i.test(a)||/^vat payable - fta$/i.test(b))return false}
  if(col=='maintenance'&&r.vatx!='Yes'&&!/^(Reverse|Import)/.test(r.ptr||''))return false;
  return locked(taxD(r,col))||advLocked(r,col)};
-const FREE={invoices:['status','pd'],expenses:['pay'],maintenance:['status'],receipts:['bdate'],payments:['bdate']};   // may still change after a period is finalised (no VAT effect)
+const FREE={invoices:['status','pd'],expenses:['pay','pd','acct','bdate'],maintenance:['status'],receipts:['bdate'],payments:['bdate']};   // may still change after a period is finalised (no VAT effect)
 const lockHit=(col,r,o)=>{if(!inLock(r,col)&&!inLock(o,col))return false;if(!o)return true;let f=FREE[col]||[];
  if(col=='receipts'&&!o.inv&&r.vatx=='Yes'&&+r.vat>0&&!advLocked(r,col)){const i=saleOf(r);if(i&&String(r.date)<taxD(i,'invoices'))f=f.concat('inv')}   // link a filed advance to its later invoice
  return [...new Set([...Object.keys(r),...Object.keys(o)])].some(k=>k!='_id'&&!f.includes(k)&&String(r[k]??'')!==String(o[k]??''))};
@@ -559,12 +727,12 @@ const rows=(c,adm)=>c=='employees'&&!adm?D[c].map(r=>({...r,basic:'',allow:'',wf
 const send=(s,c,o)=>{s.writeHead(c,{'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff'});s.end(JSON.stringify(o))};
 const body=(q,lim)=>new Promise((r,j)=>{const ch=[];let n=0,done=false;const tm=setTimeout(()=>{if(!done){done=true;q.destroy();j(Object.assign(new Error('timeout'),{code:408}))}},120000);
  q.on('data',c=>{if(done)return;n+=c.length;if(n>(lim||2e6)){done=true;clearTimeout(tm);q.pause();j(Object.assign(new Error('too large'),{code:413}));return}ch.push(c)});
- q.on('end',()=>{if(done)return;done=true;clearTimeout(tm);try{const o=JSON.parse(Buffer.concat(ch).toString('utf8')||'{}');r(o&&typeof o=='object'&&!Array.isArray(o)?o:{})}catch(e){r({})}});
+ q.on('end',()=>{if(done)return;done=true;clearTimeout(tm);try{const o=JSON.parse(Buffer.concat(ch).toString('utf8')||'{}');if(!o||typeof o!=='object'||Array.isArray(o))throw Error('Invalid JSON object');r(o)}catch(e){j(Object.assign(new Error('Invalid JSON'),{code:400}))}});
  q.on('error',()=>{if(!done){done=true;clearTimeout(tm);j(new Error('aborted'))}})});
 // ---- Ollama: free AI on this computer, or an Ollama cloud model (for example glm-5.3-flash:cloud). Used when there is no Anthropic key. ----
 const OLLP=+process.env.OLLAMA_PORT||11434,OLF=path.join(DIR,'ai-local-model.txt');
 const oll=(p,obj,tmo)=>new Promise((res,rej)=>{const ob=obj?JSON.stringify(obj):'';const rq=http.request({hostname:'127.0.0.1',port:OLLP,path:p,method:obj?'POST':'GET',headers:obj?{'content-type':'application/json','content-length':Buffer.byteLength(ob)}:{},timeout:tmo||300000},r=>{let d='';r.on('data',c=>d+=c);r.on('end',()=>{let j={};try{j=JSON.parse(d||'{}')}catch(e){}res({code:r.statusCode,j})})});rq.on('error',rej);rq.on('timeout',()=>rq.destroy(new Error('It took too long. A cloud model or a smaller model is faster.')));if(obj)rq.write(ob);rq.end()});
-const ollModels=async()=>{const r=await oll('/api/tags',null,5000);return((r.j&&r.j.models)||[]).map(m=>m.name||m.model).filter(n=>n&&!/embed/i.test(n))};
+const ollModels=async()=>{const r=await oll('/api/tags',null,5000);if(r.code!==200||!Array.isArray(r.j.models))throw Error('Ollama model list unavailable');return r.j.models.map(m=>m.name||m.model).filter(n=>typeof n==='string'&&n&&!/embed/i.test(n))};
 const AIKF=path.join(DIR,'ai-key.txt'),aiKey=()=>{let k=process.env.ANTHROPIC_API_KEY||'';try{k=k||fs.readFileSync(AIKF,'utf8').trim()}catch(e){}return k};
 const aiChoice=()=>{try{return fs.readFileSync(OLF,'utf8').trim()}catch(e){return ''}};   // '' = automatic (Claude when a key is saved, else Ollama), 'claude' = always Claude, other = that Ollama model
 const useClaude=()=>{const c=aiChoice();return c==''||c=='claude'};
@@ -603,6 +771,7 @@ const gateReq=(q,s)=>{for(const k in SECH)s.setHeader(k,SECH[k]);if(TLS&&HSTS)s.
  return false};
 const handler=async(q,s)=>{
  try{if(gateReq(q,s))return;selCo(q);
+ if(q.method==='GET'&&q.url==='/mehra-health')return send(s,200,{app:'MEHRA',scheme:SCHEME});
  if(q.method=='GET'&&(q.url=='/'||q.url=='/index.html')){s.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'});return s.end(fs.readFileSync(APP))}
  CURIP=clientIp(q);const P=q.url.split('?')[0];
  if(q.method=='GET'&&TLS&&P=='/mehra-cert.cer'){try{const d=fs.readFileSync(path.join(CERTD,'mehra-cert.cer'));s.writeHead(200,{'content-type':'application/x-x509-ca-cert','content-disposition':'attachment; filename="mehra-cert.cer"'});return s.end(d)}catch(e){s.writeHead(404);return s.end()}}
@@ -655,7 +824,7 @@ const handler=async(q,s)=>{
    let id=nm.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,24)||'co';while(COS.some(c=>c.id==id))id+='-'+crypto.randomBytes(2).toString('hex');
    const vat=Number(b.vat);AL(u.u,'company created',nm+' ('+id+')');
    COS.push({id,dir:'companies/'+id});fs.writeFileSync(COF,JSON.stringify(COS.map(c=>({id:c.id,dir:c.dir}))));
-   openCo(id,{co:nm,lic:String(b.lic||'').slice(0,40),licExp:'',addr:String(b.addr||'').slice(0,200),trn:String(b.trn||'').slice(0,30),cur:String(b.cur||'AED').slice(0,5),vat:isFinite(vat)&&b.vat!==''?vat:5,fyM:Math.min(12,Math.max(1,Math.round(+b.fyM)||1)),country:/^(SA|OM|BH|KW|QA|IN)$/.test(String(b.country||''))?b.country:undefined,adm:{u:u.u,s:u.s,h:u.h,role:'admin',must:false}});
+   openCo(id,{co:nm,lic:String(b.lic||'').slice(0,40),licExp:'',addr:String(b.addr||'').slice(0,200),trn:String(b.trn||'').slice(0,30),cur:String(b.cur||'AED').slice(0,5),vat:isFinite(vat)&&vat>=0&&vat<=100&&b.vat!==''?vat:5,fyM:Math.min(12,Math.max(1,Math.round(+b.fyM)||1)),country:/^(SA|OM|BH|KW|QA|IN)$/.test(String(b.country||''))?b.country:undefined,adm:{u:u.u,s:u.s,h:u.h,role:'admin',must:false}});
    return send(s,200,{id,name:nm})}
   return send(s,400,{err:'Bad request'})}
  if(q.url=='/api/face'){const key=u.u.toLowerCase(),L=FACE[key]||[],tk='r'+q.headers['x-token'];
@@ -702,7 +871,15 @@ const handler=async(q,s)=>{
    if(!Array.isArray(B[c]))return send(s,400,{err:'Invalid collection: '+c});const ids=new Set();staged[c]=[];
    for(const r of B[c]){if(!r||typeof r!=='object'||Array.isArray(r))return send(s,400,{err:'Invalid backup row in '+c});const id=String(r._id??crypto.randomBytes(12).toString('hex'));if(!id.trim()||id.length>100||ids.has(id))return send(s,400,{err:'Duplicate or invalid ID in '+c});ids.add(id);staged[c].push({...r,_id:id})}
   }
-  const st={...B.settings};delete st.auditlog;st.auditlog=D.settings.auditlog||[];
+  const st={...B.settings};const se=validateSettings(st);if(se)return send(s,400,{err:'Invalid backup: '+se});for(const c of COLS)for(const r of staged[c]){const er=validateAccountingRow(c,r);if(er)return send(s,400,{err:'Invalid backup row in '+c+': '+er})}delete st.auditlog;st.auditlog=D.settings.auditlog||[];
+  const stagedD={...staged,settings:st};
+  for(const c of ['invoices','notes','receipts','payments','journal']){const seen=new Set();for(const r of staged[c]){const no=posNorm(r.no);if(!no)continue;const k=c==='invoices'?(String(r.type).startsWith('Sales')?'S|':'B|'+posNorm(r.party)+'|')+no:no;if(seen.has(k))return send(s,400,{err:'Backup contains duplicate document number in '+c+': '+r.no});seen.add(k)}}
+  let seq=staged.stockmoves.reduce((n,r)=>Math.max(n,Number(r.stockSeq)||0),0);
+  for(const r of staged.stockmoves)if(!r.stockSeq)r.stockSeq=++seq;
+  for(const r of staged.payroll)if(!r.salaryDivisor)r.salaryDivisor=payrollDivisor(r,st);
+  for(const c of ['notes','receipts','payments','payroll','inventory','ledgers','bankstatements','budgets','recurring','cheques']){const err=validateWorkflow(c,'replace',staged[c],stagedD);if(err)return send(s,400,{err:'Invalid backup '+c+': '+err});}
+  for(const c of ['receipts','payments'])for(const r of staged[c])if(r.pay==='Cheque'){const active=staged.cheques.find(x=>String(x.vchId||'')===String(r._id)&&x.status==='Cleared');if(!active&&Number(r.amt)>0)return send(s,400,{err:'Backup contains a cheque voucher not held pending clearance'});}
+
   const backupName=bk(true);POS_AUDIT_STRICT=true;
   try{tx(()=>{for(const c of COLS){db.exec('DELETE FROM "'+c+'"');dbPut(c,staged[c])}putMeta(db,{...D,settings:st});AUD(u.u,'RESTORED company data','Pre-restore backup: '+backupName,'settings','restore',null,{counts:Object.fromEntries(COLS.map(c=>[c,staged[c].length]))})})}catch(e){resetAudit();throw e}finally{POS_AUDIT_STRICT=false}
   COLS.forEach(c=>D[c]=staged[c]);D.settings=st;Object.keys(T).forEach(t=>{if(T[t].co===CUR&&t!==q.headers['x-token'])delete T[t]});soon();return send(s,200,{backup:backupName});
@@ -711,7 +888,12 @@ const handler=async(q,s)=>{
   if(col=='settings'&&kind=='auditadd'){                        // any signed-in user adds to the change history; the name comes from the sign-in
    const t=x=>String(x==null?'':x).slice(0,200),add=(Array.isArray(data)?data:[]).slice(0,500).filter(e=>e&&typeof e=='object').map(e=>({t:new Date().toISOString(),u:u.u,c:t(e.c),a:t(e.a),n:t(e.n),ch:(Array.isArray(e.ch)?e.ch:[]).slice(0,12).map(t)}));
    D.settings.auditlog=(D.settings.auditlog||[]).concat(add).slice(-1000);save();return send(s,200,adm?{log:D.settings.auditlog}:{})}
-  if(col=='settings'){if(!adm)return send(s,403,{err:'Admin only'});if(!data||typeof data!='object'||Array.isArray(data))return send(s,400,{err:'Bad request'});data.auditlog=D.settings.auditlog||data.auditlog;AL(u.u,'settings changed',diff(D.settings,data));D.settings=data;save();return send(s,200,{rows:D.settings})}
+  if(col=='settings'){if(!adm)return send(s,403,{err:'Admin only'});if(!data||typeof data!='object'||Array.isArray(data))return send(s,400,{err:'Bad request'});const err=validateSettings(data);if(err)return send(s,400,{err});data.auditlog=D.settings.auditlog||data.auditlog;AL(u.u,'settings changed',diff(D.settings,data));D.settings=data;save();return send(s,200,{rows:D.settings})}
+  if(COLS.includes(col)&&Array.isArray(data)&&['put','del','replace'].includes(kind)){
+   const known=new Map(D[col].map(r=>[String(r._id),r._id]));
+   if(kind==='del'){for(let i=0;i<data.length;i++)if(typeof data[i]==='string'||typeof data[i]==='number')data[i]=known.get(String(data[i]))??data[i]}
+   else for(const r of data){if(r&&typeof r==='object'&&r._id!=null&&known.has(String(r._id)))r._id=known.get(String(r._id))}
+  }
   if(col==='rst_orders'||col==='rst_shifts'){try{return col==='rst_orders'?posOp(s,u,kind,data):posShift(s,u,kind,data)}catch(e){if(e.posStatus)return send(s,e.posStatus,{err:e.message});throw e}}
   if(col==='sl_appts'&&Array.isArray(data)){
    const linked=r=>r&&(r.posid||r.packageId||D.rst_orders.some(x=>x.appointmentId===r._id&&x.status!=='Cancelled'));
@@ -732,6 +914,11 @@ const handler=async(q,s)=>{
     if(col!=='invoices'||!managed(old)||Object.keys({...old,...r}).some(k=>!['status','pd'].includes(k)&&JSON.stringify(old[k])!==JSON.stringify(r[k])))return send(s,403,{err:'Posted counter purchase lines are protected. Use a reviewed purchase correction and stock adjustment.'});
    }}
   }
+  if(col==='stockmoves'&&Array.isArray(data)){
+    if(kind==='replace'&&D.stockmoves.some(m=>m.invoiceManaged||m.voucherManaged||m.invId||m.vchId))return send(s,403,{err:'Invoice stock movements must be changed through the invoice'});
+    if(kind==='del'&&D.stockmoves.some(m=>(m.invoiceManaged||m.voucherManaged||m.invId||m.vchId)&&data.some(id=>String(id)===String(m._id))))return send(s,403,{err:'Invoice stock movements must be changed through the invoice'});
+    if(kind==='put'&&data.some(m=>(m?.invoiceManaged||m?.voucherManaged||m?.invId||m?.vchId)||D.stockmoves.some(x=>(x.invoiceManaged||x.voucherManaged||x.invId||x.vchId)&&String(x._id)===String(m?._id))))return send(s,403,{err:'Invoice stock movements must be changed through the invoice'});
+  }
   // Linked accounting and stock are maintained by the counter transaction. Allow only status updates on invoices.
   if(['invoices','receipts','payments','notes','stockmoves'].includes(col)&&Array.isArray(data)){
    const managed=r=>r&&(r.posid||r.vchCol==='rst_orders');
@@ -749,13 +936,13 @@ const handler=async(q,s)=>{
   if(!['put','replace','del'].includes(kind)||(kind==='replace'&&!adm))return send(s,403,{err:'Not allowed'});
   if(!adm&&col==='invoices'){   // staff may view sales bills but not change or delete them
    const sale=id=>D.invoices.some(x=>String(x._id)===String(id)&&String(x.type||'').startsWith('Sales'));
-   if(data.some(r=>sale(kind==='del'?r:r&&r._id)))return send(s,403,{err:'Only an admin can change or delete a sales bill.'});
+   if(data.some(r=>sale(kind==='del'?r:r&&r._id)||(kind!=='del'&&String(r?.type||'').startsWith('Sales'))))return send(s,403,{err:'Only an admin can change or delete a sales bill.'});
   }
   if(kind!=='del'){
    const ids=new Set(), documents=new Map();
    const key=r=>String(r.no??'').trim().toLowerCase();
    const docKey=r=>col==='invoices'?(String(r.type).startsWith('Sales')?'S|':'B|'+String(r.party??'').trim().toLowerCase()+'|')+key(r):key(r);
-   const numbered=['invoices','notes'].includes(col);
+   const numbered=['invoices','notes','receipts','payments','journal'].includes(col);
    const incoming=new Set(data.filter(r=>r._id!=null).map(r=>String(r._id)));
    if(numbered&&kind==='put')for(const r of D[col])if(!incoming.has(String(r._id))&&key(r))documents.set(docKey(r),true);
    for(let i=0;i<data.length;i++){
@@ -765,21 +952,90 @@ const handler=async(q,s)=>{
     if(numbered&&key(r)){const k=docKey(r);if(documents.has(k))return send(s,409,{err:'Duplicate document number: '+r.no});documents.set(k,true)}
    }
   }
+  if(kind!=='del'&&col==='cheques')for(const r of data){const old=D.cheques.find(x=>String(x._id)===String(r._id));if(old){if((old.vchId||old.expId||old.invId)&&String(r.type).startsWith('Issued')!==String(old.type).startsWith('Issued'))return send(s,400,{err:'Cheque direction cannot change for a linked document'});for(const k of ['vchId','expId','invId'])if(old[k]){if(r[k]&&String(r[k])!==String(old[k]))return send(s,400,{err:'Cheque source link cannot change'});r[k]=old[k];}}if(r.status==='Cleared'&&!r.clearedDate)r.clearedDate=old?.clearedDate||((r.date>posToday())?r.date:posToday());if(r.status!=='Cleared')delete r.clearedDate;}
+  if(kind!=='del'&&col==='inventory')for(const r of data){const old=D.inventory.find(x=>String(x._id)===String(r._id));r.openingCost=old&&D.stockmoves.some(m=>posNorm(m.item)===posNorm(old.item))?(old.openingCost??old.cost??0):Number(r.cost||0);}
+  if(kind!=='del'&&col==='stockmoves')stockSequence(data);
+  if(kind!=='del'&&col==='stockmoves')for(const r of data)if(+r.qty>0&&!/^Transfer in$/i.test(r.type||'')&&r.unitCost==null&&r.valueCents==null){const it=D.inventory.find(x=>posNorm(x.item)===posNorm(r.item));if(it)r.unitCost=Number(it.cost||0)}
+  if(kind!=='del'&&['invoices','notes','quotations'].includes(col))for(const r of data){if(r.vat==null||r.vat===''){const orig=col==='notes'?D.invoices.find(i=>posNorm(i.no)===posNorm(r.inv)&&posNorm(i.party)===posNorm(r.party)):null,rate=r.vatx==='No'||(!r.vatx&&orig?.vatx==='No')||/^(Zero|Exempt|Out of scope|Reverse charge|Import of goods)/i.test(r.vattr||r.ptr||'')?0:((Number(D.settings.vat)||0)/100);r.vat=posR(Number(r.amt||0)*rate);}if(r.tot==null||r.tot==='')r.tot=posR(Number(r.amt||0)+Number(r.vat||0));const ve=validateAccountingRow(col,r);if(ve)return send(s,400,{err:ve});}
+  if(kind!=='del'&&col==='expenses')for(const r of data){const old=D.expenses.find(x=>String(x._id)===String(r._id)),paid=r.pay!=='Pending'&&r.pay!=='Cheque';if(paid){r.pd=r.pd||((old&&(old.pay==='Pending'||old.pay==='Cheque'))?posToday():old?.pd||r.date);if(!posDate(r.pd)||r.pd<r.date)return send(s,400,{err:'Expense payment date cannot precede expense date'});}else delete r.pd;}
+  if(kind!=='del'&&col==='payroll')for(const r of data){const old=D.payroll.find(x=>String(x._id)===String(r._id));r.salaryDivisor=old&&old.month===r.month&&old.salaryDivisor?old.salaryDivisor:payrollDivisor(r,D.settings);if(r.paid==='Paid'){r.pd=r.pd||old?.pd||((r.month+'-01'>posToday())?r.month+'-01':posToday());if(!posDate(r.pd))return send(s,400,{err:'Invalid payroll payment date'});}else delete r.pd;}
   const workflowError=validateWorkflow(col,kind,data,D);if(workflowError)return send(s,400,{err:workflowError});
   const ch=[];
-  const BC=String(D.settings.booksClosed||'');   // books closed up to this date (financial year closing): records on or before it cannot be added, changed or deleted
-  if(BC&&LC.includes(col)){const dk=r=>String(r&&(r.date||r.sdate)||'').slice(0,10),chg=(r,o)=>!o||[...new Set([...Object.keys(r),...Object.keys(o)])].some(k=>k!='_id'&&!(FREE[col]||[]).includes(k)&&String(r[k]??'')!==String(o[k]??''));
+  const BC=[D.settings.booksClosed,D.settings.f_lock].filter(Boolean).sort().pop()||'';
+  if(BC&&['payroll','expenses'].includes(col)){
+   const oldMap=new Map(D[col].map(r=>[String(r._id),r]));
+   const cashDate=r=>!r?'':col==='payroll'?(r.paid==='Paid'?(r.pd||r.month+'-01'):''):(r.pay==='Pending'||r.pay==='Cheque'?'':r.pd||r.date);
+   const hit=kind==='replace'?D[col].some(r=>cashDate(r)&&cashDate(r)<=BC):data.some(x=>{const o=oldMap.get(String(kind==='del'?x:x._id)),r=kind==='del'?null:x;return [cashDate(r),cashDate(o)].some(d=>d&&d<=BC)&&JSON.stringify(r)!==JSON.stringify(o)});
+   if(hit)return send(s,423,{err:'This change affects a cash payment in a closed accounting period'});
+  }
+  if(col==='cheques'&&kind==='put'&&data.some(r=>{const old=D.cheques.find(x=>String(x._id)===String(r._id));return [r,old].filter(x=>x?.status==='Cleared').some(x=>locked(x.clearedDate||x.date))&&JSON.stringify(r)!==JSON.stringify(old)}))return send(s,423,{err:'Cheque settlement affects a finalized VAT period'});
+   // books closed up to this date (financial year closing): records on or before it cannot be added, changed or deleted
+  if(BC&&[...LC,'stockmoves','payroll','cheques',...Object.keys(STOCK_VOUCHERS)].includes(col)){const dk=r=>String(r&&(col==='payroll'?r.month+'-01':col==='cheques'?(r.status==='Cleared'?(r.clearedDate||r.date):''):r.date||r.sdate)||'').slice(0,10),chg=(r,o)=>!o||[...new Set([...Object.keys(r),...Object.keys(o)])].some(k=>k!='_id'&&!(col==='payroll'?['paid','pd','pay','acct','bdate']:col==='expenses'?['pay','pd','acct','bdate']:FREE[col]||[]).includes(k)&&String(r[k]??'')!==String(o[k]??''));
    const hit=kind=='put'?data.some(r=>{const o=D[col].find(x=>x._id==r._id);return((dk(r)&&dk(r)<=BC)||(o&&dk(o)&&dk(o)<=BC))&&chg(r,o)}):kind=='del'?D[col].some(x=>data.includes(x._id)&&dk(x)&&dk(x)<=BC):true;
    if(hit){AL(u.u,'BLOCKED (books closed)',kind+' '+col);return send(s,423,{err:'The books are closed up to '+BC.split('-').reverse().join('-')+'. An admin must reopen them first (Financial year menu in the header).'})}}
   if(LC.includes(col)&&(D.settings.vatLocks||[]).length){const bad=kind=='put'?data.some(r=>lockHit(col,r,D[col].find(x=>x._id==r._id))):kind=='del'?D[col].some(x=>data.includes(x._id)&&inLock(x,col)):true;
    if(bad){AL(u.u,'BLOCKED (finalised VAT period)',kind+' '+col);return send(s,423,{err:'This record is in a finalised VAT period. An admin must reopen the period on the VAT return screen first.'})}}
-  if(kind=='put'){const big=data.length>30;const index=new Map(D[col].map((x,i)=>[String(x._id),i]));let na=0,ne=0;data.forEach(r=>{if(r._id==null)r._id=crypto.randomBytes(8).toString('hex');ch.push(r);const i=index.get(String(r._id))??-1,o=D[col][i];if(!adm&&col=='employees'){const oo=o||{};r.basic=oo.basic||'';r.allow=oo.allow||'';r.wfix=oo.wfix||'';r.wacct=oo.wacct||''}
-   if(i<0){na++;AUX=[col,r._id,null,r];if(!big)AL(u.u,'added '+col,desc(r));else AUD(u.u,'added '+col,desc(r))}else{const df=diff(o,r);if(df){ne++;AUX=[col,r._id,o,r];if(!big)AL(u.u,'edited '+col,desc(r)+' | '+df);else AUD(u.u,'edited '+col,desc(r)+' | '+df)}}
-   i<0?(index.set(String(r._id),D[col].length),D[col].push(r)):D[col][i]=r});if(big&&(na||ne))AL(u.u,'bulk save '+col,na+' added, '+ne+' changed')}
-  else if(kind=='del'){const gone=D[col].filter(x=>data.includes(x._id));if(gone.length<=30)gone.forEach(x=>{AUX=[col,x._id,x,null];AL(u.u,'DELETED '+col,desc(x)+' | '+snap(x))});else{AL(u.u,'DELETED '+col,gone.length+' rows');gone.forEach(x=>AUD(u.u,'DELETED '+col,desc(x),col,x._id,x,null))}D[col]=D[col].filter(x=>!data.includes(x._id))}
-  else if(kind=='replace'&&adm){AL(u.u,'REPLACED '+col,'all rows replaced ('+data.length+' rows, was '+D[col].length+')');D[col]=data}
-  else return send(s,403,{err:'Not allowed'});
-  try{tx(()=>{if(kind=='put')dbPut(col,ch);else if(kind=='del')dbDel(col,data);else{db.exec('DELETE FROM "'+col+'"');data.forEach(r=>{if(r._id==null)r._id=crypto.randomBytes(8).toString('hex')});dbPut(col,data)}})}catch(e){D[col]=dbAll(col);throw e}
+  if(kind!=='del'&&[...LC,'stockmoves','cheques',...Object.keys(STOCK_VOUCHERS)].includes(col)&&[false,0,'0','false'].includes(D.settings.f_backdate)){if(data.some(r=>r.date<posToday()&&!D[col].some(o=>String(o._id)===String(r._id)&&o.date===r.date)))return send(s,423,{err:'Back-dated vouchers are disabled'});}
+  if(['receipts','payments'].includes(col)&&kind!=='del')for(const r of data){
+    const old=D[col].find(x=>String(x._id)===String(r._id)),cs=D.cheques.filter(c=>String(c.vchId||'')===String(r._id)&&c.vchId),active=cs.find(c=>!['Bounced','Cancelled'].includes(c.status));
+    if(active&&(r.pay!=='Cheque'||posNorm(r.party)!==posNorm(active.payee)||Math.abs(Number(r.void?r.bamt:r.amt)-Number(active.amt))>0.01))return send(s,400,{err:'Cancel the linked cheque before changing the voucher face amount, payment method or party'});
+    if(r.pay==='Cheque'){const gross=Number(r.void?r.bamt:r.amt),od=r.odate||old?.odate||r.date;r.bamt=gross;r.odate=od;if(active?.status==='Cleared'){r.amt=gross;r.void=false;r.date=[od,active.clearedDate||active.date].sort().pop();r.bdate=active.clearedDate||active.date;}else{r.amt=0;r.void=true;r.date=od;r.bdate='';}}
+  }
+  if(['receipts','payments'].includes(col)&&kind==='del'&&D.cheques.some(c=>data.some(id=>String(c.vchId||'')===String(id))&&!['Bounced','Cancelled'].includes(c.status)))return send(s,400,{err:'Cancel the linked cheque before deleting its voucher'});
+  if(col==='cheques'){
+   if(kind==='replace')return send(s,400,{err:'Replace not supported for cheque history; edit individual cheques'});
+   if(kind==='del'&&data.some(id=>D.cheques.some(c=>String(c._id)===String(id)&&c.status==='Cleared')))return send(s,400,{err:'A cleared cheque cannot be deleted; correct its status first'});
+   if(kind==='put'){
+    const changes={cheques:{put:data}};
+    for(const r of data){if(r._id==null)r._id=crypto.randomBytes(8).toString('hex');if(!r.vchId)continue;const col=String(r.type).startsWith('Issued')?'payments':'receipts',v=D[col].find(x=>String(x._id)===String(r.vchId));if(!v)continue;
+     const old=D.cheques.find(x=>String(x._id)===String(r._id));if(old&&old.vchId&&String(old.vchId)!==String(r.vchId))return send(s,400,{err:'Cheque voucher link cannot change'});
+     const effective=r.status==='Cleared'?[v.odate||v.date,r.clearedDate||r.date].sort().pop():null,previous=old?.status==='Cleared'?[v.odate||v.date,old.clearedDate||old.date].sort().pop():null;
+     if([effective,previous].filter(Boolean).some(d=>(BC&&d<=BC)||(D.settings.vatLocks||[]).some(l=>d>=l.from&&d<=l.to)))return send(s,423,{err:'Cheque settlement affects a closed accounting or VAT period'});
+     const od=v.odate||v.date,gross=Number(r.amt),next={...v,bamt:gross,odate:od,amt:effective?gross:0,void:!effective,date:effective||od,bdate:effective?(r.clearedDate||r.date):''};(changes[col]??={put:[]}).put.push(next);
+    }
+    if(Object.keys(changes).length>1){posCommit(changes,u);return send(s,200,{rows:rows(col,adm),updates:Object.fromEntries(Object.keys(changes).filter(c=>c!==col).map(c=>[c,rows(c,adm)]))})}
+   }
+  }
+  if(Object.hasOwn(STOCK_VOUCHERS,col)){
+   if(kind!=='del')for(const r of data)if(r._id==null)r._id=crypto.randomBytes(8).toString('hex');
+   try{const mv=stockVoucherChanges(col,kind,data,D),doc=kind==='del'?{del:data}:kind==='replace'?{del:D[col].filter(x=>!data.some(r=>String(r._id)===String(x._id))).map(r=>r._id),put:data}:{put:data};
+    posCommit({[col]:doc,stockmoves:mv},u);return send(s,200,{rows:rows(col,adm),updates:{stockmoves:rows('stockmoves',adm)}})
+   }catch(e){if(e.posStatus)return send(s,e.posStatus,{err:e.message});throw e}
+  }
+  if(col==='invoices'){
+    if(['del','replace'].includes(kind)&&D.invoices.some(r=>String(r.type).startsWith('Sales')&&!['Draft','Void','Cancelled','Canceled'].includes(r.status)&&(kind==='del'?data.some(id=>String(id)===String(r._id)):!data.some(x=>String(x._id)===String(r._id)))))return send(s,400,{err:'Issued sales invoices cannot be deleted. Issue a credit note instead.'});
+    if(kind!=='del')for(const r of data)if(r._id==null)r._id=crypto.randomBytes(8).toString('hex');
+    try{const mv=invoiceStockChanges(kind,data,D);
+     if(mv){const inv=kind==='del'?{del:data}:kind==='replace'?{del:D.invoices.filter(x=>!data.some(r=>String(r._id)===String(x._id))).map(r=>r._id),put:data}:{put:data};posCommit({invoices:inv,stockmoves:mv},u);return send(s,200,{rows:rows(col,adm),updates:{stockmoves:rows('stockmoves',adm)}})}
+    }catch(e){if(e.posStatus)return send(s,e.posStatus,{err:e.message});throw e}
+  }
+  // Stage changes, then commit the rows and chained audit entries together.
+  const previous=D[col],next=previous.slice(),index=new Map(previous.map((r,i)=>[String(r._id),i])),log=[];
+  const record=(action,detail,rid,bf,af)=>{AUD(u.u,action,detail,col,rid,bf,af);if(data.length<=30)log.push({t:new Date().toISOString(),u:u.u,a:action,d:String(detail).slice(0,1500)})};
+  POS_AUDIT_STRICT=true;
+  try{tx(()=>{
+   if(kind==='put'){
+    for(const input of data){
+     const r={...input};if(r._id==null)r._id=crypto.randomBytes(8).toString('hex');
+     const i=index.get(String(r._id)),o=i===undefined?null:previous[i];
+     if(!adm&&col==='employees'){const oo=o||{};r.basic=oo.basic||'';r.allow=oo.allow||'';r.wfix=oo.wfix||'';r.wacct=oo.wacct||''}
+     if(!o){record('added '+col,desc(r),r._id,null,r);index.set(String(r._id),next.length);next.push(r)}
+     else{const df=diff(o,r);if(df)record('edited '+col,desc(r)+' | '+df,r._id,o,r);next[i]=r}
+     ch.push(r);
+    }
+    dbPut(col,ch);
+   }else if(kind==='del'){
+    const ids=new Set(data.map(String));for(const r of previous)if(ids.has(String(r._id)))record('DELETED '+col,desc(r)+' | '+snap(r),r._id,r,null);
+    dbDel(col,data);
+   }else{
+    record('REPLACED '+col,'all rows replaced ('+data.length+' rows, was '+previous.length+')','',null,{count:data.length});
+    for(const r of data)if(r._id==null)r._id=crypto.randomBytes(8).toString('hex');
+    db.exec('DELETE FROM "'+col+'"');dbPut(col,data);
+   }
+   if(data.length>30){const summary=kind+' '+col+': '+data.length+' rows';AUD(u.u,'bulk '+kind+' '+col,summary,col,'',null,{count:data.length});log.push({t:new Date().toISOString(),u:u.u,a:'bulk '+kind+' '+col,d:summary})}
+  })}catch(e){resetAudit();throw e}finally{POS_AUDIT_STRICT=false}
+  const removed=new Set(kind==='del'?data.map(String):[]);D[col]=kind==='put'?next:kind==='replace'?data:previous.filter(r=>!removed.has(String(r._id)));
+  if(log.length)try{fs.appendFileSync(ALF,log.map(x=>JSON.stringify(x)).join('\n')+'\n')}catch(e){}
   return send(s,200,{rows:rows(col,adm)})}
  if(q.url=='/api/ai-setup'){                                      // AI model settings: Ollama running? which models are on this PC? which one MEHRA uses
   if(b.a=='key'){if(!adm)return send(s,403,{err:'Only an admin can change the Claude key.'});const k=String(b.key||'').trim();
